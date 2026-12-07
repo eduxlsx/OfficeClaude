@@ -1,0 +1,44 @@
+node_modules/
+dist/
+release/
+.DS_Store
+*.log
+docker-compose.override.yml
+scripts/assets/.cache/
+
+# Segredos e configuração local (nunca vão para o GitHub)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+remote-tls/
+
+# Configurações locais do Claude Code
+.claude/
+
+# Dados do escritório em JSON (ficam em ~/.officeclaude, mas, se OFFICECLAUDE_DATA_DIR apontar para dentro da pasta,
+# não sobem): identidade, pares da rede, nomes, salas, mobília, progresso, segredo da rede online, uso e estatísticas
+.officeclaude/
+identity.json
+peers.json
+names.json
+rooms.json
+office.json
+progress.json
+mesh.json
+push-vapid.json
+push-subscriptions.json
+codex-hook.key
+usage/
+stats/
+timeline/
+*.local.json
+*.backup.json
+
+# Registro interno das artes geradas por IA (prompts e custos)
+scripts/assets/generation-log.json
+remote-revoked.json
+updates.json
+usage.json
+signals.json

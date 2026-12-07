@@ -1,0 +1,3 @@
+#!/bin/sh
+# Sobe a versão pelo tipo do commit (feat -> X+1.0.0, fix -> X.Y+1.0, style -> X.Y.Z+1). Ver scripts/version-bump.mjs.
+exec node "$(git rev-parse --show-toplevel)/scripts/version-bump.mjs" --commit

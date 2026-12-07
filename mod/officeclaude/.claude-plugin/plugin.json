@@ -1,0 +1,9 @@
+{
+  "name": "officeclaude",
+  "displayName": "OfficeClaude",
+  "version": "1.0.0",
+  "description": "Liga a sessão ao OfficeClaude: grava o uso do plano (5h e semanal) para o escritório, avisa embaixo do prompt quando outra sessão precisa de você e adiciona o comando /officeclaude.",
+  "author": { "name": "Márcio Junior", "url": "https://github.com/marmottajr" },
+  "license": "MIT",
+  "keywords": ["officeclaude", "escritorio", "uso", "rate-limits", "status"]
+}

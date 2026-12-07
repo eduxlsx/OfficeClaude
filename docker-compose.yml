@@ -1,0 +1,77 @@
+# OfficeClaude no Docker local.
+#
+# Suba com `npm run docker:up`: o script detecta as contas do Claude Code no host e gera o
+# docker-compose.override.yml (fora do controle de versão) com:
+#   - montagens SOMENTE LEITURA de <conta>/projects e <conta>/sessions em /claude/<conta>/...
+#     (nunca a pasta inteira da conta: lá ficam credenciais e configurações) e de ~/.officeclaude/usage
+#     (uso de 5h/semanal capturado pelo tap de statusline) em /usage;
+#   - do Codex, SOMENTE <pasta>/sessions, <pasta>/archived_sessions, <pasta>/thread-writer-locks e o arquivo
+#     <pasta>/session_index.jsonl em /codex/<conta>/... (nunca a pasta inteira: auth.json, config.toml,
+#     history.jsonl, logs e os bancos SQLite ficam no host); a pasta sem sessions/ fica de fora;
+#   - com alguma conta do Codex, SÓ o arquivo ~/.officeclaude/codex-hook.key (a chave local do hook do Codex, criada se
+#     faltar) em /keys/codex-hook.key, somente leitura;
+#   - OFFICECLAUDE_CLAUDE_DIRS, OFFICECLAUDE_CODEX_DIRS, OFFICECLAUDE_CODEX_HOOK_KEY, OFFICECLAUDE_ACCOUNTS e OFFICECLAUDE_USAGE_DIR.
+# O Compose mescla o override automaticamente em qualquer `docker compose ...` rodado nesta pasta.
+name: officeclaude
+
+services:
+  officeclaude:
+    build: .
+    image: officeclaude:local
+    container_name: officeclaude
+    restart: unless-stopped
+    # Os transcripts são sensíveis: por padrão a porta é publicada SÓ na interface local do host
+    # (OFFICECLAUDE_BIND=0.0.0.0 no .env libera a rede local; veja o README).
+    ports:
+      - "${OFFICECLAUDE_BIND:-127.0.0.1}:${OFFICECLAUDE_PORT:-4848}:4848"
+      # A porta do acesso pelo celular (com login) só é publicada depois do npm run remote:setup: quem a junta é o
+      # docker-compose.override.yml que o docker:up gera.
+      # Rede do OfficeClaude: o resumo só leitura que os colegas puxam (nada de escrita, terminal ou permissões).
+      # Publicada em todas as interfaces do host por padrão (é para a rede); OFFICECLAUDE_NETWORK_BIND=127.0.0.1 fecha.
+      - "${OFFICECLAUDE_NETWORK_BIND:-0.0.0.0}:${OFFICECLAUDE_NETWORK_PORT:-4849}:4849"
+    volumes:
+      - officeclaude-data:/data
+    # Opções que podem vir do .env (ou do ambiente) para dentro do container.
+    environment:
+      OFFICECLAUDE_ALLOWED_HOSTS: ${OFFICECLAUDE_ALLOWED_HOSTS:-}
+      OFFICECLAUDE_DEMO: ${OFFICECLAUDE_DEMO:-}
+      OFFICECLAUDE_ROOM_TITLES: ${OFFICECLAUDE_ROOM_TITLES:-}
+      # O mesmo valor da porta publicada acima: o terminal (e o que age sobre as sessões) só liga com bind local.
+      OFFICECLAUDE_BIND: ${OFFICECLAUDE_BIND:-127.0.0.1}
+      OFFICECLAUDE_TERMINAL: ${OFFICECLAUDE_TERMINAL:-}
+      # 0 desliga as mensagens pelo escritório (mandar mensagens aos agentes pela página e pelo terminal).
+      OFFICECLAUDE_MENSAGENS: ${OFFICECLAUDE_MENSAGENS:-}
+      # 0 desliga a verificação de versão nova (consulta às releases no GitHub a cada 6 h).
+      OFFICECLAUDE_UPDATE_CHECK: ${OFFICECLAUDE_UPDATE_CHECK:-}
+      OFFICECLAUDE_LANG: ${OFFICECLAUDE_LANG:-}
+      # 0 desliga as sessões do Codex no escritório. Vale também só no .env: o docker:up lê o mesmo valor (o do
+      # ambiente vence, como aqui) e aí não monta nada do Codex.
+      OFFICECLAUDE_CODEX: ${OFFICECLAUDE_CODEX:-}
+      # 1 liga o Novo agente pelo escritório (no Docker, quem começa a sessão é o auxiliar do host, npm run
+      # codex:bridge; o terminal interativo em si não roda no container).
+      OFFICECLAUDE_PTY: ${OFFICECLAUDE_PTY:-}
+      # Acesso remoto com login (server/http/remote.ts).
+      OFFICECLAUDE_REMOTE_USER: ${OFFICECLAUDE_REMOTE_USER:-}
+      OFFICECLAUDE_REMOTE_PASSWORD_HASH: ${OFFICECLAUDE_REMOTE_PASSWORD_HASH:-}
+      OFFICECLAUDE_REMOTE_ALLOW: ${OFFICECLAUDE_REMOTE_ALLOW:-}
+      OFFICECLAUDE_REMOTE_INSECURE_HTTP: ${OFFICECLAUDE_REMOTE_INSECURE_HTTP:-}
+      OFFICECLAUDE_REMOTE_TRUST_PROXY: ${OFFICECLAUDE_REMOTE_TRUST_PROXY:-}
+      # Rede do OfficeClaude (server/net/): resumo só leitura na porta 4849 do container. A descoberta automática (UDP)
+      # não atravessa o NAT do Docker Desktop: no Docker, liste os colegas em OFFICECLAUDE_PEERS (host:porta,...).
+      OFFICECLAUDE_NETWORK: ${OFFICECLAUDE_NETWORK:-}
+      OFFICECLAUDE_PEERS: ${OFFICECLAUDE_PEERS:-}
+      OFFICECLAUDE_DISCOVERY_PORT: ${OFFICECLAUDE_DISCOVERY_PORT:-0}
+    # Endurecimento: sistema de arquivos só leitura (exceto /data e /tmp), sem capabilities extras.
+    read_only: true
+    # /tmp em memória, com teto: sem `size` o Docker deixa usar metade da RAM do host.
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Processo init mínimo: repassa sinais e recolhe processos órfãos.
+    init: true
+
+volumes:
+  officeclaude-data:
