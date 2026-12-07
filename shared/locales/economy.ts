@@ -4,6 +4,10 @@
 // exatamente como em tr()); entra no fim de cada dicionário.
 
 export const ECONOMY_EN: Readonly<Record<string, string>> = {
+  "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Remove {0} from the office (comes back when the conversation does something new)",
+  "Tirar {0} do escritório": "Remove {0} from the office",
+  "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Remove the agents of {0} from the office (they come back when the conversation does something new)",
+  "Limpar a sala {0}": "Clear room {0}",
   "Limpar conversas paradas": "Clear idle conversations",
   "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Takes idle agents out of the office; each comes back on its own when its conversation works again",
   "{0} conversa(s) parada(s) saíram do escritório.": "{0} idle conversation(s) left the office.",
@@ -193,6 +197,10 @@ export const ECONOMY_EN: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_ES: Readonly<Record<string, string>> = {
+  "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Sacar a {0} de la oficina (vuelve cuando la conversación haga algo nuevo)",
+  "Tirar {0} do escritório": "Sacar a {0} de la oficina",
+  "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Sacar a los agentes de {0} de la oficina (vuelven cuando la conversación haga algo nuevo)",
+  "Limpar a sala {0}": "Limpiar la sala {0}",
   "Limpar conversas paradas": "Limpiar conversaciones paradas",
   "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Saca de la oficina a los agentes ociosos; cada uno vuelve solo cuando su conversación trabaje de nuevo",
   "{0} conversa(s) parada(s) saíram do escritório.": "{0} conversación(es) parada(s) salieron de la oficina.",
@@ -382,6 +390,10 @@ export const ECONOMY_ES: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_FR: Readonly<Record<string, string>> = {
+  "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Retirer {0} du bureau (revient quand la conversation fait quelque chose de nouveau)",
+  "Tirar {0} do escritório": "Retirer {0} du bureau",
+  "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Retirer les agents de {0} du bureau (ils reviennent quand la conversation fait quelque chose de nouveau)",
+  "Limpar a sala {0}": "Nettoyer la salle {0}",
   "Limpar conversas paradas": "Nettoyer les conversations inactives",
   "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Retire les agents inactifs du bureau ; chacun revient tout seul quand sa conversation travaille à nouveau",
   "{0} conversa(s) parada(s) saíram do escritório.": "{0} conversation(s) inactive(s) ont quitté le bureau.",

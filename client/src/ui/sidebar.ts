@@ -11,11 +11,14 @@ import { plural, shortPath } from './format';
 import { ICONS } from './icons';
 import { groupRooms, subLevels, type AgentNode, type RoomGroup } from './model';
 import { officeIsEmpty } from './overlays';
+import { canDismiss } from './dismiss';
 import { createAgentRow, updateAgentRow } from './rows';
 import { createAccountChip, createProgress, updateAccountChip, updateProgress } from './widgets';
 import { tr } from '../../../shared/i18n';
 
 interface RoomRefs {
+  /** X: limpa a sala (dispensa os agentes dela). */
+  close: HTMLButtonElement;
   head: HTMLButtonElement;
   name: HTMLElement;
   count: HTMLElement;
@@ -31,6 +34,8 @@ interface NodeRefs {
   row: HTMLButtonElement;
   /** Atalho para a janela de terminal do agente. */
   term: HTMLButtonElement;
+  /** X: tira o agente do escritório até a conversa fazer algo novo (ui/dismiss.ts). */
+  close: HTMLButtonElement;
   /** Linha + atalho: arrastável para reordenar os agentes da sala. */
   head: HTMLElement;
   subsWrap: HTMLElement;
@@ -237,6 +242,14 @@ export class Sidebar implements UiComponent {
       path,
       tasks,
     );
+    // X da sala: tira todos os agentes dela do escritório (cada um volta quando a conversa fizer algo novo)
+    const close = h('button', { class: 'ui-room__close', type: 'button' }) as HTMLButtonElement;
+    close.innerHTML = ICONS.close;
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const roomId = section.dataset.room;
+      for (const a of this.ctx.store.snapshot?.agents ?? []) if (a.roomId === roomId && canDismiss(a, this.ctx.dismissed)) this.ctx.dismissAgent(a.id);
+    });
     head.addEventListener('click', () => this.ctx.select({ type: 'room', id: g.room.id }, { focus: true }));
     this.wireRoomDrag(head, g.room.id);
     // Botão direito: renomear a sala (ui/roomrename.ts).
@@ -252,7 +265,7 @@ export class Sidebar implements UiComponent {
       // Sem tema: mantém a cor padrão do CSS.
     }
     const agentsEl = h('ul', { class: 'ui-nodes' });
-    const section = h('section', { class: 'ui-room', role: 'listitem' }, head, agentsEl);
+    const section = h('section', { class: 'ui-room', role: 'listitem' }, head, close, agentsEl);
     const accs = new KeyedList<AccountInfo | string>(accsEl, {
       animate: false,
       key: (a) => (typeof a === 'string' ? a : a.id),
@@ -264,7 +277,7 @@ export class Sidebar implements UiComponent {
       create: (n) => this.createNode(n),
       update: (el, n) => this.updateNode(el, n),
     });
-    this.roomRefs.set(section, { head, name, count, path, accs, tasks, tasksBar, tasksText, nodes });
+    this.roomRefs.set(section, { close, head, name, count, path, accs, tasks, tasksBar, tasksText, nodes });
     return section;
   }
 
@@ -283,6 +296,13 @@ export class Sidebar implements UiComponent {
     r.head.classList.toggle('is-selected', selected);
     setAttr(r.head, 'aria-current', selected ? 'true' : null);
     section.classList.toggle('is-empty', present === 0);
+    section.dataset.room = g.room.id;
+    const closable = g.agents.some((a) => canDismiss(a, this.ctx.dismissed));
+    setHidden(r.close, !closable);
+    if (closable) {
+      setTitle(r.close, tr('Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)', [g.room.name]));
+      setAttr(r.close, 'aria-label', tr('Limpar a sala {0}', [g.room.name]));
+    }
 
     const t = g.tasks;
     setHidden(r.tasks, t.total === 0);
@@ -397,7 +417,14 @@ export class Sidebar implements UiComponent {
       const id = row.dataset.id;
       if (id) this.ctx.terminals?.toggle(id, term);
     });
-    const head = h('div', { class: 'ui-node__head' }, row, term);
+    const close = h('button', { class: 'ui-node__close', type: 'button' }) as HTMLButtonElement;
+    close.innerHTML = ICONS.close;
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = row.dataset.id;
+      if (id) this.ctx.dismissAgent(id);
+    });
+    const head = h('div', { class: 'ui-node__head' }, row, close, term);
     this.wireDrag(head);
     const li = h('li', { class: 'ui-node' }, head, subsWrap);
     const subs = new KeyedList<AgentInfo>(subsList, {
@@ -408,7 +435,7 @@ export class Sidebar implements UiComponent {
         setStyleVar(li2, '--ui-sub-level', String(this.nodeRefs.get(li)?.levels.get(a.id) ?? 1));
       },
     });
-    this.nodeRefs.set(li, { row, head, term, subsWrap, subsCaption, subs, levels: new Map() });
+    this.nodeRefs.set(li, { row, head, term, close, subsWrap, subsCaption, subs, levels: new Map() });
     return li;
   }
 
@@ -421,6 +448,14 @@ export class Sidebar implements UiComponent {
     const a = n.agent;
     const canTerm = !!router?.available && a.status !== 'offline';
     setHidden(r.term, !canTerm);
+    // sem o terminal, o X fica no lugar dele
+    r.close.classList.toggle('is-alone', !canTerm);
+    const canClose = canDismiss(a, this.ctx.dismissed);
+    setHidden(r.close, !canClose);
+    if (canClose) {
+      setTitle(r.close, tr('Tirar {0} do escritório (volta quando a conversa fizer algo novo)', [a.name]));
+      setAttr(r.close, 'aria-label', tr('Tirar {0} do escritório', [a.name]));
+    }
     if (canTerm && router) {
       const open = router.openAgentId === a.id;
       const live = router.interactive(a.id);

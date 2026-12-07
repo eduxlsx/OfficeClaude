@@ -11,6 +11,8 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [2.3.0] - 2026-12-07
+
 ## [2.2.0] - 2026-12-07
 
 ### Adicionado
@@ -19,6 +21,8 @@ nova e o commit ganha a tag `vX.Y.Z`.
   virava uma sala que não fechava. No painel **Escritório**, aba Salas, o botão **Limpar conversas paradas** tira do
   escritório os agentes ociosos (continua valendo depois de reiniciar); cada um volta sozinho quando a conversa dele
   trabalhar de novo ou precisar de você.
+- **X na lista lateral.** Com o mouse em cima, cada agente e cada sala da lista ganham um **X** que tira do escritório
+  aquele agente (ou todos da sala), mesmo que ainda não esteja ocioso; ele volta quando a conversa fizer algo novo.
 
 ## [2.1.0] - 2026-12-07
 
