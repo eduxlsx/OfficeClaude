@@ -30,7 +30,8 @@ export interface PeerAddress {
 
 /** Resultado de uma consulta: o JSON lido ou o erro curto. */
 export type FetchResult = { ok: true; body: unknown } | { ok: false; error: string };
-export type SummaryFetcher = (address: string) => Promise<FetchResult>;
+/** `headers`: cabeçalhos extras da consulta (o aviso da visita ao vivo, VISIT_HEADER). */
+export type SummaryFetcher = (address: string, headers?: Record<string, string>) => Promise<FetchResult>;
 
 export interface PeerRegistryOptions {
   /** <dataDir>/peers.json; null = só em memória. */
@@ -94,12 +95,12 @@ export function hostOf(address: string): string {
 
 /** GET http://<address>/api/net/office com timeout e limite de bytes (o fetch global do Node). */
 export function createSummaryFetcher(timeoutMs: number = NET_DEFAULTS.fetchTimeoutMs, maxBytes: number = NET_LIMITS.summaryBytes): SummaryFetcher {
-  return async (address) => {
+  return async (address, extra) => {
     try {
       const res = await fetch(`http://${address}${NET_PUBLIC_ROUTES.office}`, {
         signal: AbortSignal.timeout(timeoutMs),
         redirect: 'error',
-        headers: { Accept: 'application/json' },
+        headers: { ...(extra ?? {}), Accept: 'application/json' },
       });
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
@@ -156,6 +157,7 @@ export class PeerRegistry {
   private timer?: NodeJS.Timeout;
   private saveTimer?: NodeJS.Timeout;
   private polling?: Promise<void>;
+  private readonly focusing = new Set<string>();
   private lastMeta = '';
   /** IP de origem -> ids que ele anunciou (para NEW_PER_IP). */
   private readonly idsByIp = new Map<string, Set<string>>();
@@ -413,11 +415,37 @@ export class PeerRegistry {
     return this.polling;
   }
 
-  private async poll(key: string): Promise<void> {
+  /**
+   * Visita ao vivo: consulta este par agora (só quem tem endereço da rede local ou manual), levando o aviso da visita.
+   * No máximo uma consulta em andamento por par.
+   */
+  focus(id: string, headers?: Record<string, string>): void {
+    const p = this.peers.get(id);
+    if (!p || !(p.sources.has('manual') || p.sources.has('lan')) || this.focusing.has(id)) return;
+    this.focusing.add(id);
+    void this.poll(id, headers).finally(() => this.focusing.delete(id));
+  }
+
+  /** O par é da rede local (ou manual) e o IP dele é este. */
+  lanPeerAt(id: string, ip: string): { name: string; office: string } | undefined {
+    const p = this.peers.get(id);
+    if (!p || !(p.sources.has('manual') || p.sources.has('lan'))) return undefined;
+    const a = hostOf(p.address).replace(/^\[|\]$/g, '').toLowerCase();
+    const b = ip.replace(/^::ffff:/, '').toLowerCase();
+    return a === b ? { name: p.name, office: p.office } : undefined;
+  }
+
+  /** Nome e escritório de um par conhecido (de qualquer fonte). */
+  nameOf(id: string): { name: string; office: string } | undefined {
+    const p = this.peers.get(id);
+    return p ? { name: p.name || p.summary?.name || '', office: p.office || p.summary?.office || '' } : undefined;
+  }
+
+  private async poll(key: string, headers?: Record<string, string>): Promise<void> {
     const p = this.peers.get(key);
     if (!p) return;
     const address = p.address;
-    const r = await this.fetcher(address);
+    const r = await this.fetcher(address, headers);
     const cur = this.peers.get(key);
     if (!cur || cur.address !== address) return;
     cur.lastCheckAt = this.now();

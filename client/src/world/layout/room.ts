@@ -262,6 +262,9 @@ export function layoutProjectRoom(room: RoomInput, theme: RoomTheme): AreaLayout
   spot('stand', 1, 7, 'right');
   spot('stand', 13, 9, 'up', { dy: -2 });
 
+  // sino de comemoração (o turno longo concluído toca e a sala faz festa); por último, para não mudar os ids dos outros
+  wallItem('bell', north ? 2.5 : 4.5, undefined, { order: 0.62 });
+
   // ---- sombreamento quando a luz está apagada (salas ao norte: a mureta sul fica clara)
   const p = { x: rect.x * TILE, y: rect.y * TILE, w: rect.w * TILE, h: rect.h * TILE };
   area.shade = north ? { x: p.x, y: p.y, w: p.w, h: p.h - TILE } : { x: p.x, y: p.y, w: p.w, h: p.h };

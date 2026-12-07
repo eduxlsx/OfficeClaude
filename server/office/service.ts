@@ -1,6 +1,7 @@
 // Escritório montável e progressão (moedas e níveis), do lado do servidor.
 //   <dataDir>/office.json   modo, áreas, móveis postos, fixações de projeto e inventário (shared/office.ts)
-//   <dataDir>/progress.json XP, moedas ganhas e gastas e o que de cada dia já virou crédito (shared/progress.ts)
+//   <dataDir>/progress.json XP, moedas ganhas e gastas, o que de cada dia já virou crédito (shared/progress.ts) e o
+//                           extrato da economia (contas por hora, vendas, empréstimos, bônus: shared/economy.ts)
 // Os créditos vêm SÓ das estatísticas reais do dia (server/history/daystats.ts): tarefas concluídas, prompts,
 // subagentes, chamadas de ferramenta e dias com uso. Nada daqui vai para a rede, exceto o nível (número real).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,10 @@ import {
   type DayWork, type ProgressInfo,
 } from '../../shared/progress';
 import { addDays, RETENTION_DAYS } from '../../shared/daystats';
+import {
+  BILL_GAP_MS, BILL_KINDS, BILL_PERIOD_MS, billsPerHour, comfortOf, LEDGER_MAX, sellPrice,
+  type BillKind, type LedgerEntry, type LedgerKind,
+} from '../../shared/economy';
 import { tr } from '../../shared/i18n';
 import { errMsg, log } from '../log';
 
@@ -32,6 +37,37 @@ interface ProgressFile {
   earned: number;
   spent: number;
   credited: Record<string, DayWork>;
+  /** Entradas e saídas fora da loja (contas, vendas, empréstimos, bônus). */
+  in: number;
+  out: number;
+  log: LedgerEntry[];
+  /** Contas correndo: o que já se acumulou de cada uma na hora atual. */
+  bills: { acc: Record<BillKind, number>; hour: number; last: number };
+}
+
+const LEDGER_KINDS: readonly LedgerKind[] = ['bills', 'sale', 'loan_in', 'loan_out', 'repay_in', 'repay_out', 'bonus', 'mood'];
+const emptyAcc = (): Record<BillKind, number> => ({ energy: 0, coffee: 0, water: 0, snack: 0 });
+
+function parseLedger(raw: unknown): LedgerEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LedgerEntry[] = [];
+  for (const e of raw.slice(-LEDGER_MAX)) {
+    if (!e || typeof e !== 'object') continue;
+    const r = e as Record<string, unknown>;
+    if (!Number.isSafeInteger(r.at) || !Number.isSafeInteger(r.delta) || !LEDGER_KINDS.includes(r.kind as LedgerKind)) continue;
+    const entry: LedgerEntry = { at: r.at as number, kind: r.kind as LedgerKind, delta: r.delta as number };
+    if (typeof r.ref === 'string' && r.ref.length <= 80) entry.ref = r.ref;
+    if (r.parts && typeof r.parts === 'object') {
+      const parts: Partial<Record<BillKind, number>> = {};
+      for (const k of BILL_KINDS) {
+        const v = (r.parts as Record<string, unknown>)[k];
+        if (Number.isSafeInteger(v)) parts[k] = v as number;
+      }
+      entry.parts = parts;
+    }
+    out.push(entry);
+  }
+  return out;
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,7 +101,7 @@ function parseDayWork(raw: unknown): DayWork | null {
 }
 
 function parseProgress(raw: unknown): ProgressFile {
-  const base: ProgressFile = { v: 1, xp: 0, earned: 0, spent: 0, credited: {} };
+  const base: ProgressFile = { v: 1, xp: 0, earned: 0, spent: 0, credited: {}, in: 0, out: 0, log: [], bills: { acc: emptyAcc(), hour: 0, last: 0 } };
   if (!raw || typeof raw !== 'object') return base;
   const r = raw as Record<string, unknown>;
   const num = (v: unknown) => (Number.isFinite(v) && (v as number) >= 0 ? Math.floor(v as number) : 0);
@@ -77,7 +113,22 @@ function parseProgress(raw: unknown): ProgressFile {
     }
   }
   const earned = num(r.earned);
-  return { v: 1, xp: num(r.xp), earned, spent: Math.min(num(r.spent), earned), credited };
+  const b = r.bills && typeof r.bills === 'object' ? (r.bills as Record<string, unknown>) : {};
+  const rawAcc = b.acc && typeof b.acc === 'object' ? (b.acc as Record<string, unknown>) : {};
+  const acc = emptyAcc();
+  for (const k of BILL_KINDS) acc[k] = Number.isFinite(rawAcc[k]) ? Math.max(0, rawAcc[k] as number) : 0;
+  const fin = (v: unknown) => (Number.isFinite(v) && (v as number) >= 0 ? (v as number) : 0);
+  return {
+    v: 1,
+    xp: num(r.xp),
+    earned,
+    spent: Math.min(num(r.spent), earned + num(r.in)),
+    credited,
+    in: num(r.in),
+    out: num(r.out),
+    log: parseLedger(r.log),
+    bills: { acc, hour: Math.min(fin(b.hour), 1), last: num(b.last) },
+  };
 }
 
 /** Erro de uma operação, com a mensagem para a página (já traduzida). */
@@ -97,6 +148,10 @@ export interface OfficeServiceDeps {
   /** Chamado quando o escritório ou a progressão mudam (republica o snapshot). */
   onChange?: () => void;
   now?: () => number;
+  /** Quem está no escritório agora (agentes reais presentes), para as contas da copa e da energia. */
+  people?: () => { mains: number; subs: number };
+  /** Fator das moedas pelo humor da equipe (1 = cheio, até 0,5). */
+  moodFactor?: () => number;
 }
 
 export type OfficeOp =
@@ -109,6 +164,7 @@ export type OfficeOp =
   | { op: 'items'; id: string; items: PlacedItem[] }
   | { op: 'reset'; id: string }
   | { op: 'buy'; sku: string }
+  | { op: 'sell'; sku: string }
   | { op: 'pin'; roomId: string; areaId: string | null };
 
 export class OfficeService {
@@ -118,6 +174,8 @@ export class OfficeService {
   private readonly progressFile: string | null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private backfilled = false;
+  /** O primeiro crédito (os dias guardados de antes) não sofre o fator do humor. */
+  private backfilledOnce = false;
 
   constructor(private readonly deps: OfficeServiceDeps) {
     this.officeFile = deps.dataDir ? join(deps.dataDir, 'office.json') : null;
@@ -131,10 +189,14 @@ export class OfficeService {
     this.progress = parseProgress(readJsonFile(this.progressFile));
   }
 
-  /** Credita agora e a cada minuto. */
+  /** Credita agora e a cada minuto; as contas correm a cada minuto também. */
   start(): void {
     this.credit();
-    this.timer = setInterval(() => this.credit(), 60_000);
+    this.billTick();
+    this.timer = setInterval(() => {
+      this.credit();
+      this.billTick();
+    }, 60_000);
     this.timer.unref?.();
   }
 
@@ -148,7 +210,93 @@ export class OfficeService {
   }
 
   info(): ProgressInfo {
-    return progressInfo(this.progress.xp, this.progress.earned, this.progress.spent, this.streak());
+    const p = this.progress;
+    const base = progressInfo(p.xp, p.earned, p.spent, this.streak(), p.in - p.out);
+    const pending = Math.round(BILL_KINDS.reduce((t, k) => t + p.bills.acc[k], 0));
+    return {
+      ...base,
+      debt: base.coins < 0,
+      ledger: p.log.slice(-40),
+      bills: { perHour: billsPerHour(this.billInput()), hour: Math.round(p.bills.hour * 100) / 100, pending },
+      moodFactor: this.deps.moodFactor?.() ?? 1,
+    };
+  }
+
+  /** Saldo atual (pode ser negativo). */
+  balance(): number {
+    return this.coins();
+  }
+
+  // ------------------------------------------------------------------------------------------- economia
+
+  /** Salas abertas e móveis comprados postos (para a energia). */
+  private billInput() {
+    const all = [this.layout.manager, this.layout.meeting, ...this.layout.areas];
+    let items = 0;
+    for (const a of all) for (const n of ownedItems(a.type, a.span, areaItems(a)).values()) items += n;
+    const ppl = this.deps.people?.() ?? { mains: 0, subs: 0 };
+    return { rooms: all.length, items, mains: ppl.mains, subs: ppl.subs };
+  }
+
+  /** Conforto 0..1: plantas e decoração por sala (humor). */
+  comfort(): number {
+    const all = [this.layout.manager, this.layout.meeting, ...this.layout.areas];
+    let decor = 0;
+    for (const a of all) {
+      for (const it of areaItems(a)) {
+        const c = catalogItem(it.sku)?.category;
+        if (c === 'decor' || c === 'plants' || c === 'manager' || c === 'wall') decor++;
+      }
+    }
+    return comfortOf(decor, all.length);
+  }
+
+  /** Lança no extrato (entrada > 0, saída < 0) e grava. */
+  post(kind: LedgerKind, delta: number, extra: { ref?: string; parts?: Partial<Record<BillKind, number>> } = {}): void {
+    delta = Math.trunc(delta);
+    if (!delta) return;
+    const p = this.progress;
+    if (delta > 0) p.in += delta;
+    else p.out += -delta;
+    p.log.push({ at: this.now(), kind, delta, ...(extra.ref ? { ref: extra.ref.slice(0, 80) } : {}), ...(extra.parts ? { parts: extra.parts } : {}) });
+    if (p.log.length > LEDGER_MAX) p.log.splice(0, p.log.length - LEDGER_MAX);
+    this.saveProgress();
+    this.deps.onChange?.();
+  }
+
+  /** Tira moedas (empréstimo dado); false se o saldo não cobre. */
+  withdraw(kind: LedgerKind, amount: number, ref?: string): boolean {
+    if (amount <= 0 || amount > this.coins()) return false;
+    this.post(kind, -amount, { ref });
+    return true;
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
+  }
+
+  /** Um minuto de contas: acumula e, fechada a hora, lança uma conta só. O tempo desligado não conta. */
+  billTick(): void {
+    const b = this.progress.bills;
+    const now = this.now();
+    const dt = now - b.last;
+    b.last = now;
+    if (dt <= 0 || dt > BILL_GAP_MS) return;
+    const rate = billsPerHour(this.billInput());
+    for (const k of BILL_KINDS) b.acc[k] += (rate[k] * dt) / BILL_PERIOD_MS;
+    b.hour += dt / BILL_PERIOD_MS;
+    if (b.hour < 1) return;
+    const parts: Partial<Record<BillKind, number>> = {};
+    let total = 0;
+    for (const k of BILL_KINDS) {
+      const v = Math.round(b.acc[k]);
+      if (v > 0) parts[k] = v;
+      total += v;
+    }
+    b.acc = emptyAcc();
+    b.hour = 0;
+    if (total > 0) this.post('bills', -total, { parts });
+    else this.saveProgress();
   }
 
   level(): number {
@@ -205,6 +353,8 @@ export class OfficeService {
     this.backfilled = true;
     const before = this.progress.xp;
     const beforeEarned = this.progress.earned;
+    const factor = this.backfilledOnce ? Math.max(0.5, Math.min(1, this.deps.moodFactor?.() ?? 1)) : 1;
+    let lost = 0;
     for (const day of days) {
       if (!DAY_RE.test(day)) continue;
       const now = this.workOf(day);
@@ -216,6 +366,8 @@ export class OfficeService {
       const c = creditFor(now, done, streak);
       this.progress.xp += c.xp;
       this.progress.earned += c.coins;
+      // mau humor rende menos: o crédito entra cheio e a perda sai no extrato (dá para ver quanto custou)
+      if (factor < 1 && c.coins > 0) lost += Math.round(c.coins * (1 - factor));
       // guarda o maior visto (um contador que volta não desconta e não credita duas vezes)
       this.progress.credited[day] = {
         tasks: Math.max(now.tasks, done?.tasks ?? 0),
@@ -228,6 +380,8 @@ export class OfficeService {
     // esquece o que passou da retenção das estatísticas (o crédito já foi dado)
     const oldest = addDays(s.today(s.tz), -RETENTION_DAYS - 2);
     for (const day of Object.keys(this.progress.credited)) if (day < oldest) delete this.progress.credited[day];
+    this.backfilledOnce = true;
+    if (lost > 0) this.post('mood', -lost);
     if (this.progress.xp !== before || this.progress.earned !== beforeEarned) {
       this.saveProgress();
       this.deps.onChange?.();
@@ -237,10 +391,11 @@ export class OfficeService {
   // ------------------------------------------------------------------------------------------- operações
 
   private coins(): number {
-    return this.progress.earned - this.progress.spent;
+    return this.progress.earned - this.progress.spent + this.progress.in - this.progress.out;
   }
 
   private spend(amount: number): void {
+    if (this.coins() < 0) throw new OfficeError(402, tr('saldo negativo: venda móveis ou peça um empréstimo antes de comprar'));
     if (amount > this.coins()) throw new OfficeError(402, tr('moedas insuficientes: faltam {0}', [String(amount - this.coins())]));
     this.progress.spent += amount;
   }
@@ -258,7 +413,8 @@ export class OfficeService {
   }
 
   private area(id: unknown) {
-    const a = typeof id !== 'string' ? undefined : id === this.layout.manager.id ? this.layout.manager : this.layout.areas.find((x) => x.id === id);
+    const L = this.layout;
+    const a = typeof id !== 'string' ? undefined : id === L.manager.id ? L.manager : id === L.meeting.id ? L.meeting : L.areas.find((x) => x.id === id);
     if (!a) throw new OfficeError(404, tr('sala não encontrada'));
     return a;
   }
@@ -267,6 +423,7 @@ export class OfficeService {
   private movable(id: unknown) {
     const a = this.area(id);
     if (a.type === 'manager') throw new OfficeError(400, tr('a sala do Gestor é fixa'));
+    if (a.type === 'meeting') throw new OfficeError(400, tr('a sala de reuniões é fixa'));
     return a;
   }
 
@@ -327,7 +484,7 @@ export class OfficeService {
       }
       case 'items': {
         const a = this.area(r.id);
-        const items = parseItems(r.items, a.span);
+        const items = parseItems(r.items, a.span, a.type !== 'meeting');
         if (!items) throw new OfficeError(400, tr('móveis inválidos: algum fica fora da sala, em cima de outro ou na passagem, ou falta uma mesa'));
         // o que entra além do kit padrão sai do inventário; o que sai volta para ele
         const before = ownedItems(a.type, a.span, areaItems(a));
@@ -357,6 +514,16 @@ export class OfficeService {
         if ((L.inventory[c.sku] ?? 0) >= OFFICE_LIMITS.inventoryEach) throw new OfficeError(400, tr('inventário cheio para este móvel'));
         this.spend(c.price);
         L.inventory[c.sku] = (L.inventory[c.sku] ?? 0) + 1;
+        break;
+      }
+      case 'sell': {
+        const c = typeof r.sku === 'string' ? catalogItem(r.sku) : undefined;
+        if (!c) throw new OfficeError(404, tr('móvel desconhecido'));
+        const have = L.inventory[c.sku] ?? 0;
+        if (have <= 0) throw new OfficeError(400, tr('guarde o móvel no inventário antes de vender'));
+        if (have > 1) L.inventory[c.sku] = have - 1;
+        else delete L.inventory[c.sku];
+        this.post('sale', sellPrice(c.price), { ref: c.sku });
         break;
       }
       case 'pin': {

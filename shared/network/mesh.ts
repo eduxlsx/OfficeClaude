@@ -8,7 +8,8 @@
 // alcançável mantém conexões de saída com membros alcançáveis, que repassam os resumos assinados.
 //
 // O que circula: o mesmo NetOfficeSummary da rede local (só números reais, validado pelo mesmo parseNetSummary),
-// assinado com ed25519 por quem o gerou, e o "cartão" de cada membro (id, chave pública, endpoints ip:porta). O código
+// assinado com ed25519 por quem o gerou, o "cartão" de cada membro (id, chave pública, endpoints ip:porta) e mensagens
+// diretas assinadas entre dois membros (visita e empréstimo, MeshDirectKind). O código
 // de convite e o segredo da rede só aparecem na porta local (GET /api/net/mesh), nunca em log nem no resumo.
 
 /** Porta mapeada no roteador: como ficou. */
@@ -100,7 +101,18 @@ export const MESH_LIMITS = {
   ttl: 4,
   /** Mensagens por minuto por conexão (acima disso a conexão cai). */
   messagesPerMinute: 600,
+  /** Corpo (JSON) de uma mensagem direta entre dois membros (visita, empréstimo). */
+  directBytes: 4096,
 } as const;
+
+/**
+ * Mensagem direta de um membro para outro (assinada por quem manda, repassada pelos outros membros como os resumos):
+ * - 'visit': quem está visitando o escritório do outro (entrou, em qual andar, saiu). Só o id do andar opaco.
+ * - 'loan': empréstimo de moedas entre os dois (pedido, proposta com juros, aceite, parcela, confirmação).
+ * Nunca leva caminho, prompt, e-mail, segredo nem código de convite.
+ */
+export type MeshDirectKind = 'visit' | 'loan';
+export const MESH_DIRECT_KINDS: readonly MeshDirectKind[] = ['visit', 'loan'];
 
 /** Prefixo do código de convite (versão 1 do formato). */
 export const MESH_CODE_PREFIX = 'OC1-';

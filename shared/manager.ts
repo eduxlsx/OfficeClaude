@@ -16,11 +16,12 @@ export interface ManagerProfile {
   parts?: AppearanceParts;
 }
 
-export type MailSource = 'prompt' | 'demand';
+/** prompt: pedido real a um agente; demand: Nova demanda do painel; done: o agente avisa o Gestor que concluiu. */
+export type MailSource = 'prompt' | 'demand' | 'done';
 export type MailState = 'pending' | 'delivered' | 'read' | 'archived';
 export const MAIL_STATES: readonly MailState[] = ['pending', 'delivered', 'read', 'archived'];
 /** Setores: os tipos de sala (sem a sala do Gestor). */
-export type MailSector = Exclude<AreaType, 'manager'>;
+export type MailSector = Exclude<AreaType, 'manager' | 'meeting'>;
 export const MAIL_SECTORS: readonly MailSector[] = ['code', 'video', 'design', 'writing', 'general'];
 
 /** Um e-mail do Gestor (local: <dataDir>/mail.json). */
@@ -36,6 +37,13 @@ export interface Mail {
   /** O pedido (o de prompt já vem mascarado e cortado do servidor). */
   text: string;
   state: MailState;
+  /** done: id do e-mail da demanda que foi concluída. */
+  ref?: string;
+  /** Na demanda: quando o agente avisou que concluiu. */
+  doneAt?: number;
+  /** done: tarefas concluídas no turno e minutos que levou. */
+  tasks?: number;
+  minutes?: number;
 }
 
 /** O que vai no snapshot: só ids, setor, destinatário e estado (nada de texto). */
@@ -46,6 +54,9 @@ export interface MailBrief {
   sector: MailSector;
   to?: string;
   state: MailState;
+  /** done: a demanda concluída (a página manda o envelope de volta ao Gestor e o agente vai apresentar). */
+  ref?: string;
+  minutes?: number;
 }
 
 export interface ManagerMeta extends ManagerProfile {
@@ -106,7 +117,7 @@ export function parseMail(raw: unknown): Mail | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== 'string' || !/^m[a-z0-9]{4,24}$/.test(r.id)) return null;
   if (!Number.isFinite(r.at) || (r.at as number) <= 0) return null;
-  if (r.source !== 'prompt' && r.source !== 'demand') return null;
+  if (r.source !== 'prompt' && r.source !== 'demand' && r.source !== 'done') return null;
   if (!MAIL_SECTORS.includes(r.sector as MailSector)) return null;
   if (!MAIL_STATES.includes(r.state as MailState)) return null;
   const text = cleanMailText(r.text);
@@ -115,11 +126,21 @@ export function parseMail(raw: unknown): Mail | null {
   if (typeof r.to === 'string' && r.to && r.to.length <= 200) mail.to = r.to;
   if (typeof r.toName === 'string' && r.toName) mail.toName = r.toName.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40);
   if (!mail.to && mail.state !== 'pending' && mail.state !== 'archived') mail.state = 'pending';
+  const int = (v: unknown, max: number) => (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : undefined);
+  if (typeof r.ref === 'string' && /^m[a-z0-9]{4,24}$/.test(r.ref)) mail.ref = r.ref;
+  const doneAt = int(r.doneAt, Number.MAX_SAFE_INTEGER);
+  if (doneAt) mail.doneAt = doneAt;
+  const tasks = int(r.tasks, 10_000);
+  if (tasks !== undefined) mail.tasks = tasks;
+  const minutes = int(r.minutes, 100_000);
+  if (minutes !== undefined) mail.minutes = minutes;
   return mail;
 }
 
 export function briefOf(m: Mail): MailBrief {
   const b: MailBrief = { id: m.id, at: m.at, source: m.source, sector: m.sector, state: m.state };
   if (m.to) b.to = m.to;
+  if (m.ref) b.ref = m.ref;
+  if (m.minutes !== undefined) b.minutes = m.minutes;
   return b;
 }

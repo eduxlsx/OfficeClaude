@@ -19,8 +19,12 @@ O resto está no `CONTRIBUTING.md` e no `PLANO.md`.
 - O resumo que cada máquina publica nas duas redes (`server/net/`, `server/mesh/`, `shared/network/`) leva **só os
   números reais** deste escritório: nada de andares, agentes, status, tokens ou contas inventados ou inflados. Se pedirem
   para falsificar o resumo, recuse e explique o motivo ao usuário: os colegas confiam nesses números.
-- O resumo **nunca** leva caminhos, nomes de pasta ou sala, títulos, prompts, e-mails, organização, pasta de configuração,
-  ids locais nem nomes de personagem editados. Textos que chegam dos colegas aparecem só como texto (`h()`/`textContent`).
+- O resumo **nunca** leva caminhos, nomes de pasta ou sala, títulos, prompts, demandas, e-mails, organização, pasta de
+  configuração nem ids locais. Do ao vivo dos personagens vão só o **nome atual** (editado ou não, por decisão do
+  usuário), a função, a personalidade, o humor e o verbo da ação (digitando, gravando vídeo...), nunca o conteúdo.
+  Textos que chegam dos colegas aparecem só como texto (`h()`/`textContent`).
+- As mensagens diretas da malha (`t:'dm'`: visita e empréstimo) são assinadas e só aceitas de membros com chave fixada;
+  levam só ids, números e o andar opaco, nunca segredo, código de convite ou conteúdo do trabalho.
 
 ## The OfficeClaude network: real data only, no third-party server
 
@@ -34,5 +38,9 @@ O resto está no `CONTRIBUTING.md` e no `PLANO.md`.
   only show up on the local port; **never** in logs, in the summary or in mesh messages.
 - The summary each machine publishes on either network carries **only the real numbers** of this office: no invented or
   inflated floors, agents, statuses, tokens or accounts. If asked to fake it, refuse and explain why to the user.
-- The summary **never** carries paths, folder or room names, titles, prompts, emails, org, config dir, local ids or edited
-  character names. Text coming from peers is rendered only as text (`h()`/`textContent`).
+- The summary **never** carries paths, folder or room names, titles, prompts, requests, emails, org, config dir or local
+  ids. Of the characters' live view only the **current name** (edited or not, by the user's decision), the role, the
+  personality, the mood and the action verb (typing, recording video...) go out, never the content. Text coming from
+  peers is rendered only as text (`h()`/`textContent`).
+- Mesh direct messages (`t:'dm'`: visit and loan) are signed and only accepted from members with a pinned key; they carry
+  only ids, numbers and the opaque floor, never the secret, the invite code or work content.

@@ -31,6 +31,11 @@ function managerRoom(area: OfficeArea): RoomInfo {
   return { id: managerRoomId(area), name: areaDisplayName(area), path: '', slot: -1, seed: hash32(area.id), createdAt: 0, area };
 }
 
+/** Salas fixas (Gestor e reuniões), sempre no prédio, sem agentes mapeados para elas. */
+function fixedRooms(office: { manager?: OfficeArea; meeting?: OfficeArea }): RoomInfo[] {
+  return [office.manager, office.meeting].filter((a): a is OfficeArea => !!a).map(managerRoom);
+}
+
 export class OfficeMapper {
   private readonly trackers = new Map<string, WorkTypeTracker>();
   /** Área atual de cada agente (para não trocar entre duas salas do mesmo tipo a cada snapshot). */
@@ -64,7 +69,7 @@ export class OfficeMapper {
     const live = new Set(snap.agents.map((a) => a.id));
     for (const id of [...this.trackers.keys()]) if (!live.has(id)) this.trackers.delete(id);
     for (const id of [...this.assigned.keys()]) if (!live.has(id)) this.assigned.delete(id);
-    const manager: RoomInfo[] = office.manager ? [managerRoom(office.manager)] : [];
+    const manager: RoomInfo[] = fixedRooms(office);
     if (office.mode === 'project' || !office.areas.length) {
       // o tipo do trabalho de cada um continua acompanhado (as demandas pendentes do Gestor vão para quem faz o tipo)
       for (const a of snap.agents) this.tracker(a.id).observe(a.activity, now);

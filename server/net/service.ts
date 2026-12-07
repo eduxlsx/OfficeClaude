@@ -8,7 +8,8 @@
 // resumos dos membros entram na PeerRegistry como fonte 'mesh'. OFFICECLAUDE_MESH_PORT=0 desliga só ela.
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import type { MeshAction, MeshStatus } from '../../shared/network/mesh';
+import type { MeshAction, MeshDirectKind, MeshStatus } from '../../shared/network/mesh';
+import { VISIT_HEADER, VISIT_OPS, type GuestInfo, type LoanPeer, type LoansResponse, type VisitMessage, type VisitPing } from '../../shared/network/social';
 import type { NetIdentityMeta, NetMeta, NetOfficeSummary, NetPeersResponse, NetPing, NetStatus } from '../../shared/network/types';
 import type { OfficeSnapshot } from '../../shared/types';
 import { tr } from '../../shared/i18n';
@@ -26,6 +27,7 @@ import { defaultNetHosts, startNetListener, type NetListener } from './listener'
 import { PeerRegistry, type SummaryFetcher } from './peers';
 import { createNetRoutes } from './routes';
 import { netPing, projectNetSummary } from './summary';
+import { FLOOR_ID_RE, parseVisitHeader, VisitTracker } from './visits';
 
 export interface NetworkServiceOptions {
   config: NetworkConfig;
@@ -36,6 +38,8 @@ export interface NetworkServiceOptions {
   tokens: () => { day: number; week: number };
   /** Algo da meta mudou (identidade, online/total, estado da porta): republicar o snapshot. */
   onChange?: () => void;
+  /** Um colega entrou para visitar este escritório (o aviso na página). */
+  onGuest?: (g: { id: string; name: string; office: string }) => void;
   now?: () => number;
   fetcher?: SummaryFetcher;
   /** Host do bind da porta de rede (padrão 0.0.0.0; testes usam 127.0.0.1). */
@@ -89,9 +93,17 @@ export class NetworkService {
   private levelSource?: () => number | undefined;
   /** A rede online; undefined com a rede desligada ou OFFICECLAUDE_MESH_PORT=0. */
   readonly mesh?: MeshNode;
+  /** Quem está visitando este escritório agora (a visita vista). */
+  readonly visits: VisitTracker;
+  private visitTimer?: NodeJS.Timeout;
+  /** Mensagens diretas da rede online por tipo (o empréstimo é ligado de fora, server/economy/loans.ts). */
+  private readonly direct = new Map<MeshDirectKind, (from: string, body: unknown) => void>();
+  private loansRoute?: () => { get(): LoansResponse; post(body: unknown): LoansResponse } | undefined;
 
   constructor(private readonly o: NetworkServiceOptions) {
     this.now = o.now ?? Date.now;
+    this.visits = new VisitTracker({ now: this.now, roomOf: (f) => this.ids.roomOf(f), onChange: () => o.onChange?.(), onArrive: (g) => o.onGuest?.(g) });
+    this.direct.set('visit', (from, body) => this.onVisitMessage(from, body));
     this.identity = new IdentityStore({
       file: o.dataDir ? join(o.dataDir, 'identity.json') : null,
       now: this.now,
@@ -120,6 +132,7 @@ export class NetworkService {
         summary: () => this.summary(),
         onSummary: (s, link) => this.peers.onMeshSummary(s, link === 'direct' ? (this.meshAddress(s.id) ?? '') : ''),
         onBye: (id) => this.peers.onMeshBye(id),
+        onDirect: (from, kind, body) => this.direct.get(kind)?.(from, body),
         onLeave: () => this.peers.dropMesh(),
         onChange: () => o.onChange?.(),
         now: this.now,
@@ -160,6 +173,7 @@ export class NetworkService {
       ping: () => this.ping(),
       rateLimit: { max: c.rateLimit, windowMs: 60_000 },
       allowedHosts: netAllowedHosts(c),
+      visit: (value, ip) => this.onLanVisit(value, ip),
       onListening: () => {
         this.listenError = undefined;
         log.info(tr('   Rede: resumo só leitura em http://0.0.0.0:{0}/api/net/office ({1}).', [c.port, this.addresses().map((a) => `${a}:${c.port}`).join(', ') || tr('sem IP de rede local')]));
@@ -199,11 +213,18 @@ export class NetworkService {
     } else log.info(tr('   Rede: descoberta automática desligada (OFFICECLAUDE_DISCOVERY_PORT=0); só os pares de OFFICECLAUDE_PEERS.'));
     if (c.peers.length) log.info(tr('   Rede: {0} par(es) manual(is) em OFFICECLAUDE_PEERS.', [c.peers.length]));
     this.peers.start();
+    // visitantes que somem e, com visita, o resumo publicado mais vezes (ao vivo para quem visita)
+    this.visitTimer = setInterval(() => {
+      this.visits.sweep();
+      if (this.visits.count) this.mesh?.publishSoon(2_500);
+    }, 1_000);
+    this.visitTimer.unref?.();
     for (const w of this.o.mesh?.warnings ?? []) log.warn(tr('   Rede online: {0}.', [w]));
     this.mesh?.start();
   }
 
   async stop(): Promise<void> {
+    if (this.visitTimer) clearInterval(this.visitTimer);
     await this.mesh?.stop();
     await this.discovery?.stop();
     await this.listener?.close();
@@ -269,7 +290,74 @@ export class NetworkService {
       refresh: () => (this.o.config.enabled ? this.peers.refresh() : Promise.resolve()),
       mesh: () => this.meshStatus(),
       meshAction: (a) => this.meshAction(a),
+      visit: (p) => this.visitPing(p),
+      loans: () => this.loansRoute?.(),
     });
+  }
+
+  // ----------------------------------------------------------------------------------------------------------- visitas
+
+  /** Visitantes para a meta do snapshot (só a própria página). */
+  guests(): GuestInfo[] {
+    return this.visits.list();
+  }
+
+  /**
+   * POST /api/net/visit (a visita aberta nesta página, a cada ~2 s): avisa o anfitrião (rede online: mensagem direta;
+   * rede local: o aviso vai na consulta) e consulta o resumo dele agora, para a visita ficar ao vivo.
+   */
+  visitPing(p: VisitPing): void {
+    if (!this.o.config.enabled || !this.identity.configured()) return;
+    const self = this.identity.get().id;
+    const msg: VisitMessage = { op: p.op, ...(p.floor ? { floor: p.floor } : {}) };
+    if (this.mesh?.memberOnline(p.peer)) this.mesh.sendDirect(p.peer, 'visit', msg);
+    this.peers.focus(p.peer, { [VISIT_HEADER]: `${self};${p.op};${p.floor ?? ''}` });
+  }
+
+  /** Mensagem direta 'visit' de um membro da rede online. */
+  private onVisitMessage(from: string, body: unknown): void {
+    const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : undefined;
+    if (!b || !VISIT_OPS.includes(b.op as VisitMessage['op'])) return;
+    const floor = typeof b.floor === 'string' && FLOOR_ID_RE.test(b.floor) ? b.floor : undefined;
+    const who = this.peers.nameOf(from) ?? { name: '', office: '' };
+    this.visits.touch(from, who, b.op as VisitMessage['op'], floor);
+  }
+
+  /** Aviso de visita na consulta da rede local: vale só de um par conhecido da LAN, vindo do IP dele. */
+  private onLanVisit(value: string, ip: string): void {
+    const v = parseVisitHeader(value);
+    if (!v) return;
+    const who = this.peers.lanPeerAt(v.id, ip);
+    if (!who) return;
+    this.visits.touch(v.id, who, v.op, v.floor);
+  }
+
+  // ----------------------------------------------------------------------------------------------------- mensagens
+
+  /** Liga o tratamento de um tipo de mensagem direta (o empréstimo). */
+  onDirect(kind: MeshDirectKind, fn: (from: string, body: unknown) => void): void {
+    this.direct.set(kind, fn);
+  }
+
+  /** Manda uma mensagem direta assinada pela rede online; false sem rede online. */
+  sendDirect(to: string, kind: MeshDirectKind, body: unknown): boolean {
+    return !!this.mesh?.sendDirect(to, kind, body);
+  }
+
+  /** A rede online está ligada e esta máquina numa rede. */
+  meshJoined(): boolean {
+    return !!this.mesh?.joined;
+  }
+
+  /** Membros da rede online (para pedir empréstimo). */
+  meshPeers(): LoanPeer[] {
+    if (!this.mesh) return [];
+    return this.mesh.status().members.filter((m) => m.name).map((m) => ({ id: m.id, name: m.name, office: m.office, online: m.online }));
+  }
+
+  /** Liga as rotas de empréstimo (o serviço mora em server/economy/loans.ts). */
+  setLoansRoute(fn: () => { get(): LoansResponse; post(body: unknown): LoansResponse } | undefined): void {
+    this.loansRoute = fn;
   }
 
   /** GET /api/net/mesh. */

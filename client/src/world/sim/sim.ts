@@ -14,7 +14,7 @@ import type { AreaLayout, SpotDef, SpotKind } from '../layout/types';
 import { PathFinder } from '../path/astar';
 import { BLOCKED, FREE, SEAT } from '../path/grid';
 import { PROGRAM_SEED } from '../social/gathering';
-import { hasTrait, personaFor, soloWeights } from '../social/persona';
+import { hasTrait, personaOf, soloWeights } from '../social/persona';
 import { Social } from '../social/social';
 import { browserStorage, type StorageLike } from '../social/wallet';
 import {
@@ -38,9 +38,16 @@ import { countShells, latestShellDone, shellLabel, shellStage, shellWaitSince, s
 import { SpotRegistry } from './spots';
 import type { Step } from './steps';
 import { EXIT_RADIUS, NO_INTENT, stepFree, tileAt, VISITOR_LANYARD, type VisitorIntent } from './visitor';
+import { guestInfo, GUEST_LINES } from './guest';
+import type { GuestInfo } from '../../../../shared/network/social';
 import { tr } from '../../../../shared/i18n';
 import { MANAGER_ID, type MailBrief, type ManagerMeta } from '../../../../shared/manager';
 import { managerBreakMs, managerInfo, MANAGER_TYPE_MS, pickManagerActivity } from './manager';
+import { CELEBRATE_MS, MOOD, MOTIVATE_MS } from '../../../../shared/economy';
+import {
+  CELEBRATE_LINES, CHAT_MS, COMPLAIN_MS, COMPLAINT_LINES, FRUSTRATION_LINES, GREETING_LINES, MEETING_EVERY_MS, MEETING_LINES, MEETING_MS,
+  MOTIVATE_LINES, PARTY_FOOD, PARTY_LINES, pickLine, PRESENT_LINES, PRESENT_MS, STRUGGLE_ERRORS, VICTORY_LINES, WORK_TALK,
+} from './lines-work';
 
 /**
  * Efeito visual pontual pedido pela simulação ao render (drenado a cada frame): confete (shell
@@ -148,6 +155,20 @@ export class Sim {
   private moveSeq = 0;
   private shrinkPending = false;
   private nextHousekeeping = 0;
+  /** Comemoração: quando servir refrigerante, salgado e suco na sala. */
+  private readonly partyFood: { roomId: string; at: number }[] = [];
+  private nextMeetingCheck = 0;
+  /** Última reunião de cada principal na sala de reuniões. */
+  private readonly lastMeeting = new Map<string, number>();
+  /** Quando o Gestor motivou cada um pela última vez. */
+  private readonly motivatedAt = new Map<string, number>();
+  private nextAmbientAt = 0;
+  private readonly nextComplainAt = new Map<string, number>();
+  private readonly nextChatAt = new Map<string, number>();
+  /** Erros seguidos de cada um (o próximo acerto depois de vários vira frase de vitória). */
+  private readonly errStreak = new Map<string, number>();
+  /** Colegas visitando este escritório (meta.guests): bonecos com crachá que andam e conhecem as salas. */
+  readonly guests = new Map<string, Character>();
   /** Visita ao escritório de um par (SimMode.visit). */
   readonly visit: boolean;
   /** Visita: o meu personagem (fora de `chars`: nem snapshot, nem vida social, nem lugar reservado). */
@@ -307,6 +328,7 @@ export class Sim {
       for (const ch of order) this.placeInitial(ch, now, seated);
     }
     if (!this.visit) this.syncManager(snap, now, first);
+    if (!this.visit) this.syncGuests(snap.meta.guests, now);
     this.refreshRoomInfo();
     // visita: na entrada, as luzes já como o prédio está (apagado entra escuro, sem a luz se apagando)
     if (this.visit) this.applyVisitLight(now, first);
@@ -333,7 +355,7 @@ export class Sim {
     if (r.area) theme = typeTheme(theme, r.area.type);
     const layout = this.layoutFor(r, slot, r.seed, theme);
     // a sala do Gestor fica sempre acesa (ele mora lá)
-    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first || r.area?.type === 'manager', slot);
+    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first || r.area?.type === 'manager' || r.area?.type === 'meeting', slot);
     this.rooms.set(r.id, rs);
     return rs;
   }
@@ -383,9 +405,12 @@ export class Sim {
         ch.activityChangedAt = now;
         if (act.kind === 'done') ch.setIcon('check', 2600, now);
         if (act.kind === 'error') ch.setIcon('sweat', 2200, now);
+        if (act.kind === 'error') this.reactStruggle(ch, true, now);
+        else if (act.kind === 'write' || act.kind === 'done' || act.kind === 'run' || act.kind === 'test') this.reactStruggle(ch, false, now);
         if (act.kind === 'delegate' && ch.info.kind === 'main' && a.status === 'working') this.planDelegate(ch, now);
         // pedido atendido: moedinhas pelo trabalho
         if (act.kind === 'done' && ch.info.kind === 'main') this.social.turnDone(ch, now);
+        if (act.kind === 'done' && ch.info.kind === 'main') this.onMainDone(ch, act, now);
       }
     }
     // fim de um shell: comemora ou lamenta (uma vez por notificação)
@@ -660,12 +685,22 @@ export class Sim {
     this.updateRooms(now);
     this.social.update(now);
     if (this.roomFx.active.size) this.roomFx.update(this, now);
+    if (this.partyFood.length) this.servePartyFood(now);
+    this.checkMeetings(now);
+    this.ambient(now);
     for (const ch of this.chars.values()) {
       if (ch.missingSince !== null && !ch.leaving && now - ch.missingSince >= MISSING_DEBOUNCE_MS) this.refreshMode(ch);
       this.runCharacter(ch, dt, now);
     }
     if (this.visitor) this.runVisitor(this.visitor, dt, now);
     if (this.manager) this.runManager(this.manager, dt, now);
+    for (const [id, g] of this.guests) {
+      this.runGuest(g, dt, now);
+      if (g.gone) {
+        for (const e of this.elevators) e.release(g.id, now);
+        this.guests.delete(id);
+      }
+    }
     for (const [id, ch] of this.chars) {
       if (ch.gone) {
         this.spots.releaseAll(id);
@@ -1291,6 +1326,7 @@ export class Sim {
       }
     }
     if (ch.atSpot !== ch.homeSpot) return this.planGoHome(ch, now);
+    if (ch.arriving) this.greet(ch, now);
     ch.arriving = false;
     if (ch.mode === 'idle' && !this.longIdle(ch, now)) {
       if (!ch.nextOutingAt) ch.nextOutingAt = now + idleSitMs(ch.rng, this.options().liveliness);
@@ -1304,7 +1340,7 @@ export class Sim {
       if (!ch.nextSocialAt) ch.nextSocialAt = now + idleSitMs(ch.rng, this.options().liveliness) * 1.3;
       if (now >= ch.nextSocialAt) {
         ch.nextSocialAt = now + idleSitMs(ch.rng, this.options().liveliness) * 1.3;
-        const p = personaFor(ch.info.seed);
+        const p = personaOf(ch.info);
         if (this.social.hasCompany(ch, now) && ch.rng() < 0.5 + p.sociability * 0.4 && this.social.tryInitiate(ch, now, true)) return true;
       }
     }
@@ -1571,7 +1607,7 @@ export class Sim {
   private planOuting(ch: Character, now: number): boolean {
     const near = { tx: ch.tx, ty: ch.ty };
     const rng = ch.rng;
-    const persona = personaFor(ch.info.seed);
+    const persona = personaOf(ch.info);
     // colegas à toa: a vontade é de companhia (a personalidade dosa) — TV, jogo, papo, aposta...
     if (this.social.hasCompany(ch, now) && rng() < 0.45 + persona.sociability * 0.4 && this.social.tryInitiate(ch, now, false)) return true;
     const avail: Partial<Record<IdleActivity, boolean>> = {
@@ -1817,11 +1853,12 @@ export class Sim {
     yield* this.chars.values();
     if (this.manager && !this.manager.gone) yield this.manager;
     if (this.visitor && !this.visitor.gone) yield this.visitor;
+    for (const g of this.guests.values()) if (!g.gone) yield g;
   }
 
   /** Um personagem desenhado pelo id (agente, o Gestor ou o visitante). */
   person(id: string): Character | undefined {
-    return this.chars.get(id) ?? (this.manager?.id === id ? this.manager : this.visitor?.id === id ? this.visitor : undefined);
+    return this.chars.get(id) ?? (this.manager?.id === id ? this.manager : this.visitor?.id === id ? this.visitor : this.guests.get(id));
   }
 
   /** Visita: o visitante surge no elevador da recepção e sai para o hall (null = tira o visitante). */
@@ -2042,6 +2079,11 @@ export class Sim {
       this.managerSeen.set(b.id, b.state);
       if (prime) continue;
       // novo (entregue ou pendente) ou pendente que acabou de ser entregue a alguém
+      // o agente avisou que concluiu: o envelope volta ao Gestor e ele vai apresentar
+      if (b.source === 'done') {
+        if (before === undefined) this.onDoneMail(b);
+        continue;
+      }
       const fresh = before === undefined && (b.state === 'delivered' || b.state === 'pending');
       const claimed = before === 'pending' && b.state === 'delivered';
       if ((fresh || claimed) && !this.managerOutbox.some((o) => o.id === b.id)) this.managerOutbox.push(b);
@@ -2123,7 +2165,7 @@ export class Sim {
     let fallback: SpotDef | undefined;
     for (const r of this.rooms.values()) {
       const type = r.info.area?.type;
-      if (!r.present || r.ghost || type === 'manager') continue;
+      if (!r.present || r.ghost || type === 'manager' || type === 'meeting') continue;
       const board = r.layout.spots.find((s) => s.kind === 'whiteboard');
       if (!board) continue;
       if (type === sector) return board;
@@ -2149,6 +2191,7 @@ export class Sim {
       coffee: !!this.spots.findFree('coffee', { by: MANAGER_ID }),
       snack: !!(this.spots.findFree('snack', { by: MANAGER_ID }) ?? this.spots.findFree('fridge', { by: MANAGER_ID })),
       supervise: busy.length > 0,
+      motivate: this.longWorkers(this.now).length > 0,
       meeting: meetRooms.length > 0,
       stroll: !!(this.spots.findFree('window', { by: MANAGER_ID }) ?? this.spots.findFree('water', { by: MANAGER_ID })),
     });
@@ -2195,6 +2238,29 @@ export class Sim {
         );
         break;
       }
+      case 'motivate': {
+        const list = this.longWorkers(this.now);
+        const target = list[Math.floor(rng() * list.length) % list.length];
+        if (!target) return false;
+        this.motivatedAt.set(target.id, this.now);
+        const at = this.besideTile(target, m);
+        steps.push(
+          { t: 'go', tx: at.x, ty: at.y },
+          {
+            t: 'do',
+            fn: () => {
+              m.dir = facing(m.x, m.y, target.x, target.y);
+              m.showBubble('💪', pickLine(MOTIVATE_LINES, rng), 3800, this.now);
+              if (!target.gone) {
+                target.chatEmoji = rng() < 0.5 ? '😄' : '💪';
+                target.chatUntil = this.now + 3000;
+              }
+            },
+          },
+          { t: 'act', pose: 'talk', ms: 3800 },
+        );
+        break;
+      }
       case 'meeting': {
         const [roomId, people] = meetRooms[Math.floor(rng() * meetRooms.length) % meetRooms.length];
         const board = freeBoard(roomId);
@@ -2229,6 +2295,361 @@ export class Sim {
     steps.push({ t: 'do', fn: () => this.releaseTemp(m) });
     m.queue.push(...steps);
     return true;
+  }
+
+  // =================================================================== visitantes (colegas da rede)
+
+  /** Os colegas que estão visitando: quem chega sai do elevador; quem foi embora volta para ele. */
+  private syncGuests(list: readonly GuestInfo[] | undefined, now: number): void {
+    const want = new Map((list ?? []).map((g) => [g.id, g]));
+    for (const [id, ch] of this.guests) {
+      const g = want.get(id);
+      if (!g) {
+        if (!ch.leaving) this.guestLeave(ch);
+        continue;
+      }
+      const roomId = g.roomId && this.rooms.has(g.roomId) ? g.roomId : ch.info.roomId;
+      if (roomId !== ch.info.roomId) ch.thinkAt = now;
+      ch.info = { ...ch.info, name: g.name, roomId };
+    }
+    for (const g of want.values()) {
+      if (this.guests.has(g.id)) continue;
+      const info = guestInfo(g, now);
+      if (g.roomId && this.rooms.has(g.roomId)) info.roomId = g.roomId;
+      let appearance;
+      try {
+        appearance = { ...this.art.appearanceFromSeed(info.seed, { look: info.look, sub: false, parts: info.parts }), lanyard: VISITOR_LANYARD };
+      } catch {
+        continue;
+      }
+      const el = this.elevators[0];
+      const spot = el ? this.spots.get(el.spotId) : undefined;
+      if (!el || !spot) continue;
+      const ch = new Character(info, appearance);
+      ch.placeAtTile(spot.tx, spot.ty);
+      ch.x = spot.x;
+      ch.y = spot.y - 6;
+      ch.dir = 'down';
+      ch.alpha = 0;
+      ch.inside = true;
+      ch.arriving = true;
+      ch.hiddenUntil = el.reserveAppear(now);
+      ch.queue.push({ t: 'elevOut', elev: el.index, phase: 0 }, { t: 'do', fn: () => ch.showBubble('👋', tr('Oi! Vim conhecer o escritório'), 3200, this.now) });
+      ch.thinkAt = now + 1500;
+      this.guests.set(g.id, ch);
+    }
+  }
+
+  private guestLeave(ch: Character): void {
+    ch.leaving = true;
+    ch.queue.length = 0;
+    ch.step = null;
+    const el = this.pickElevator(ch);
+    const es = this.spots.get(el.spotId);
+    if (!es) {
+      ch.gone = true;
+      return;
+    }
+    ch.queue.push(
+      { t: 'do', fn: () => ch.showBubble('👋', tr('Valeu pela visita!'), 2600, this.now) },
+      { t: 'go', tx: es.tx, ty: es.ty, fx: es.tx * TILE + FOOT_DX + (es.x - (es.tx * TILE + FOOT_DX)) * 0.5, fy: es.ty * TILE + FOOT_DY - 2, dir: 'up' },
+      { t: 'elevIn', elev: el.index, phase: 0 },
+      { t: 'remove' },
+    );
+  }
+
+  private runGuest(g: Character, dt: number, now: number): void {
+    g.animT += dt * 1000;
+    g.updateLane(dt);
+    if (g.icon && now >= g.iconUntil) g.icon = null;
+    if (!g.step) {
+      g.step = g.queue.shift() ?? null;
+      g.stepT = 0;
+      g.stepStarted = false;
+    }
+    if (g.step) {
+      const done = this.runStep(g, g.step, dt, now);
+      g.stepT += dt * 1000;
+      if (done) g.step = null;
+      return;
+    }
+    if (g.leaving || now < g.thinkAt) {
+      if (!g.step && !g.queue.length) this.restPose(g, now);
+      return;
+    }
+    g.arriving = false;
+    g.thinkAt = now + 2_000;
+    this.planGuestWalk(g);
+  }
+
+  /** Conhecendo o escritório: vai a um ponto em pé da sala onde o colega está (ou de outra sala), olha e comenta. */
+  private planGuestWalk(g: Character): void {
+    const rooms = [...this.rooms.values()].filter((r) => r.present && !r.ghost && r.listed);
+    const room = this.rooms.get(g.info.roomId) ?? rooms[Math.floor(g.rng() * rooms.length) % Math.max(1, rooms.length)];
+    if (!room) return;
+    const spots = room.layout.spots.filter((s) => !s.seated && s.kind !== 'elevator');
+    const sp = spots[Math.floor(g.rng() * spots.length) % Math.max(1, spots.length)];
+    if (!sp) return;
+    const look = 2_500 + g.rng() * 4_000;
+    g.queue.push({ t: 'go', tx: sp.tx, ty: sp.ty }, { t: 'until', cond: () => false, minMs: look, maxMs: look, dir: sp.dir });
+    if (g.rng() < 0.35) g.queue.push({ t: 'do', fn: () => g.showBubble('👀', GUEST_LINES[Math.floor(g.rng() * GUEST_LINES.length) % GUEST_LINES.length], 3000, this.now) });
+    // quem está perto acena para o visitante
+    const near = [...this.chars.values()].find((c) => c.roomId === room.id && !c.leaving && !c.gone && c.chatUntil < this.now && Math.abs(c.tx - sp.tx) + Math.abs(c.ty - sp.ty) <= 4);
+    if (near && g.rng() < 0.5) {
+      near.chatEmoji = '👋';
+      near.chatUntil = this.now + 2_500;
+    }
+  }
+
+  // =================================================================== comemorações, reuniões e motivação
+
+  /** Sala de reuniões chique (a área fixa 'meeting'), se já está no prédio. */
+  private meetingRoom(): RoomState | undefined {
+    for (const r of this.rooms.values()) if (r.info.area?.type === 'meeting' && !r.ghost && r.listed && r.present) return r;
+    return undefined;
+  }
+
+  /** Pode ser chamado para um evento agora (não está saindo, esperando você nem entregando). */
+  private available(ch: Character | null | undefined): ch is Character {
+    return !!ch && !ch.gone && !ch.leaving && !ch.inside && !ch.arriving && ch.mode !== 'wait' && ch.mode !== 'leave' && ch.mode !== 'deliver' && !ch.gathering;
+  }
+
+  /** Fim de turno de um principal: projeto longo vira comemoração com o sino da sala. */
+  private onMainDone(ch: Character, act: { durationMs?: number }, now: number): void {
+    if (!this.visit && (act.durationMs ?? 0) >= CELEBRATE_MS) this.planBell(ch, now);
+  }
+
+  /**
+   * Comemoração de projeto longo: quem terminou vai até o sino da sala e toca; a sala inteira levanta e pula (a festa
+   * de sala, com confete) e depois todo mundo pega refrigerante, salgado ou suco.
+   */
+  private planBell(ch: Character, now: number): void {
+    const room = this.rooms.get(ch.roomId);
+    if (!room || !room.present || !this.available(ch)) return;
+    const bell = room.layout.spots.find((s) => s.kind === 'bell') ?? room.layout.spots.find((s) => s.kind === 'whiteboard');
+    this.interrupt(ch);
+    const steps: Step[] = [];
+    this.pushLeave(ch, steps);
+    if (bell) steps.push({ t: 'go', tx: bell.tx, ty: bell.ty, fx: bell.x, fy: bell.y, dir: bell.dir, run: true });
+    steps.push(
+      {
+        t: 'do',
+        fn: () => {
+          ch.showBubble('🔔', pickLine(CELEBRATE_LINES, ch.rng), 3500, this.now);
+          this.roomFx.active.set(room.id, {
+            roomId: room.id,
+            kind: 'party',
+            text: tr('🔔 Projeto concluído!'),
+            agentId: ch.id,
+            key: this.now,
+            start: this.now,
+            end: this.now + 12_000,
+            cheered: new Set(),
+            sticky: true,
+          });
+          this.partyFood.push({ roomId: room.id, at: this.now + 4_200 });
+        },
+      },
+      { t: 'act', pose: 'use', ms: 1400, dir: bell?.dir ?? 'up' },
+      { t: 'act', pose: 'cheer', ms: 2600 },
+    );
+    ch.queue.push(...steps);
+    void now;
+  }
+
+  /** Depois dos pulinhos: cada um pega uma bebida ou um salgado da festa. */
+  private servePartyFood(now: number): void {
+    for (let i = this.partyFood.length - 1; i >= 0; i--) {
+      const p = this.partyFood[i];
+      if (now < p.at) continue;
+      this.partyFood.splice(i, 1);
+      for (const c of this.chars.values()) {
+        if (c.roomId !== p.roomId || !this.available(c) || c.queue.length || c.step) continue;
+        const food = PARTY_FOOD[Math.floor(c.rng() * PARTY_FOOD.length) % PARTY_FOOD.length];
+        const home = this.spots.get(c.homeSpot);
+        if (home && c.atSpot === home.id && home.seated) c.queue.push({ t: 'exit' });
+        c.queue.push({ t: 'act', pose: food.pose, held: food.held, ms: 2800 });
+        if (home && c.atSpot === home.id && home.seated) c.queue.push({ t: 'enter', spot: home.id });
+        c.chatEmoji = food.emoji;
+        c.chatUntil = now + 3_000;
+        if (c.rng() < 0.35) c.showBubble(food.emoji, pickLine(PARTY_LINES, c.rng), 2600, now);
+      }
+    }
+  }
+
+  /** Leva alguém a um lugar da sala de reuniões (poltrona ou o quadro), fica lá e volta. */
+  private meetingSteps(ch: Character, spot: SpotDef, ms: number, pose: 'talk' | 'read' | 'sit', onArrive?: () => void): Step[] {
+    const steps: Step[] = [];
+    this.pushLeave(ch, steps);
+    steps.push({ t: 'go', tx: spot.tx, ty: spot.ty, fx: spot.x, fy: spot.y, dir: spot.dir });
+    if (spot.seated) steps.push({ t: 'enter', spot: spot.id });
+    if (onArrive) steps.push({ t: 'do', fn: onArrive });
+    if (pose === 'sit') steps.push({ t: 'until', cond: () => false, minMs: ms, maxMs: ms, dir: spot.dir });
+    else steps.push({ t: 'act', pose, ms, dir: spot.dir, seated: !!spot.seated });
+    if (spot.seated) steps.push({ t: 'exit' });
+    steps.push({ t: 'do', fn: () => this.releaseTemp(ch) });
+    return steps;
+  }
+
+  /** Lugares livres para sentar na sala de reuniões. */
+  private meetingSeats(room: RoomState): SpotDef[] {
+    return room.layout.spots.filter((s) => (s.kind === 'nook' || s.kind === 'stool') && this.spots.isFree(s.id));
+  }
+
+  /**
+   * Discussão de ideias: um principal com dois ou mais subagentes leva a equipe à sala de reuniões (no máximo uma vez a
+   * cada 15 min por principal).
+   */
+  private checkMeetings(now: number): void {
+    if (now < this.nextMeetingCheck) return;
+    this.nextMeetingCheck = now + 5_000;
+    const room = this.meetingRoom();
+    if (!room || this.visit) return;
+    for (const main of this.chars.values()) {
+      if (main.info.kind !== 'main' || !this.available(main) || main.mode !== 'work') continue;
+      if ((this.lastMeeting.get(main.id) ?? 0) > now - MEETING_EVERY_MS) continue;
+      const subs = [...this.chars.values()].filter((c) => c.info.parentId === main.id && this.available(c));
+      if (subs.length < 2) continue;
+      const seats = this.meetingSeats(room);
+      if (seats.length < 3) return;
+      this.lastMeeting.set(main.id, now);
+      const crew = [main, ...subs.slice(0, Math.min(4, seats.length - 1))];
+      crew.forEach((c, i) => {
+        const seat = seats[i];
+        if (!this.reserveTemp(c, seat)) return;
+        this.interrupt(c);
+        c.queue.push(
+          ...this.meetingSteps(c, seat, MEETING_MS, 'talk', () => {
+            if (c === main) c.showBubble('💡', pickLine(MEETING_LINES, c.rng), 4000, this.now);
+            else {
+              c.chatEmoji = c.rng() < 0.5 ? '💡' : '💬';
+              c.chatUntil = this.now + 3_500;
+            }
+          }),
+        );
+      });
+      return;
+    }
+  }
+
+  /** Demanda concluída: o envelope volta para o Gestor e quem fez vai apresentar na sala de reuniões. */
+  private onDoneMail(b: MailBrief): void {
+    const ch = b.to ? this.chars.get(b.to) : undefined;
+    if (!ch || ch.gone) return;
+    if (this.manager && !this.manager.gone) this.pushEffect({ kind: 'envelope', charId: ch.id, toId: MANAGER_ID, at: this.now });
+    ch.showBubble('📨', tr('Demanda concluída!'), 3000, this.now);
+    // projeto longo já comemora com o sino; os outros apresentam
+    if ((b.minutes ?? 0) * 60_000 >= CELEBRATE_MS) return;
+    this.planPresentation(ch);
+  }
+
+  /** Apresentação: quem concluiu fica no quadro da sala de reuniões; o Gestor e quem está à toa no projeto assistem. */
+  private planPresentation(ch: Character): void {
+    const room = this.meetingRoom();
+    if (!room || !this.available(ch)) return;
+    const board = room.layout.spots.find((s) => s.kind === 'whiteboard' && this.spots.isFree(s.id));
+    if (!board || !this.reserveTemp(ch, board)) return;
+    this.interrupt(ch);
+    ch.queue.push(
+      ...this.meetingSteps(ch, board, PRESENT_MS, 'talk', () => {
+        ch.dir = 'down';
+        ch.showBubble('📊', pickLine(PRESENT_LINES, ch.rng), 4500, this.now);
+      }),
+    );
+    const seats = this.meetingSeats(room);
+    const audience: Character[] = [];
+    const m = this.manager;
+    if (m && !m.gone && !m.step && !m.queue.length) audience.push(m);
+    for (const c of this.chars.values()) {
+      if (audience.length >= 4) break;
+      if (c !== ch && c.roomId === ch.roomId && c.mode === 'idle' && this.available(c) && !c.queue.length) audience.push(c);
+    }
+    audience.forEach((c, i) => {
+      const seat = seats[i];
+      if (!seat) return;
+      const ok = c === m ? this.spots.reserve(seat.id, MANAGER_ID) : this.reserveTemp(c, seat);
+      if (!ok) return;
+      if (c === m) {
+        c.queue.push(
+          ...this.meetingSteps(c, seat, PRESENT_MS, 'sit', () => c.showBubble('👏', tr('Ótimo trabalho!'), 2500, this.now + 4000)),
+          { t: 'do', fn: () => this.spots.release(seat.id, MANAGER_ID) },
+        );
+      } else {
+        this.interrupt(c);
+        c.queue.push(...this.meetingSteps(c, seat, PRESENT_MS, 'sit'));
+      }
+    });
+  }
+
+  /** Quem está trabalhando sem parar há muito tempo (o Gestor passa para motivar; uma vez a cada 30 min por pessoa). */
+  private longWorkers(now: number): Character[] {
+    return [...this.chars.values()].filter(
+      (c) => !c.gone && !c.leaving && c.mode === 'work' && !!c.atSpot && c.info.status === 'working' && now - c.info.statusSince >= MOTIVATE_MS && (this.motivatedAt.get(c.id) ?? 0) < now - 30 * 60_000,
+    );
+  }
+
+  /** Vida do dia a dia (a cada segundo): reclamação de quem está de mau humor, cumprimentos e papo de trabalho. */
+  private ambient(now: number): void {
+    if (now < this.nextAmbientAt || this.visit) return;
+    this.nextAmbientAt = now + 1_000;
+    const people = [...this.chars.values()].filter((c) => this.available(c) && !!c.atSpot && c.chatUntil < now && !c.step && !c.queue.length);
+    for (const c of people) {
+      const mood = c.info.mood;
+      if (mood === undefined || mood >= MOOD.bad) continue;
+      const next = this.nextComplainAt.get(c.id) ?? now + this.span(COMPLAIN_MS, c.rng) * (mood < MOOD.stressed ? 1 : 2);
+      if (!this.nextComplainAt.has(c.id)) this.nextComplainAt.set(c.id, next);
+      if (now < next) continue;
+      this.nextComplainAt.set(c.id, now + this.span(COMPLAIN_MS, c.rng) * (mood < MOOD.stressed ? 1 : 2));
+      c.showBubble(mood < MOOD.stressed ? '😫' : '😒', pickLine(COMPLAINT_LINES, c.rng), 3200, now);
+      const home = this.spots.get(c.homeSpot);
+      if (mood < MOOD.stressed && home && c.atSpot === home.id && c.mode === 'idle') c.queue.push({ t: 'act', pose: 'sulk', ms: 2400, seated: !!home.seated });
+    }
+    // papo de trabalho entre dois colegas da mesma sala
+    if (people.length < 2) return;
+    const a = people[Math.floor(Math.random() * people.length) % people.length];
+    if ((this.nextChatAt.get(a.id) ?? 0) > now) return;
+    const mates = people.filter((b) => b !== a && b.roomId === a.roomId && Math.abs(b.tx - a.tx) + Math.abs(b.ty - a.ty) <= 6);
+    this.nextChatAt.set(a.id, now + this.span(CHAT_MS, a.rng));
+    if (!mates.length || a.rng() > 0.5) return;
+    const b = mates[Math.floor(a.rng() * mates.length) % mates.length];
+    this.nextChatAt.set(b.id, now + this.span(CHAT_MS, b.rng));
+    a.showBubble('💬', pickLine(WORK_TALK, a.rng), 3200, now);
+    b.chatEmoji = b.rng() < 0.5 ? '😂' : '👍';
+    b.chatUntil = now + 2_800;
+  }
+
+  /** Recém-chegado cumprimenta quem já está na sala. */
+  private greet(ch: Character, now: number): void {
+    if (this.visit) return;
+    const others = [...this.chars.values()].filter((c) => c !== ch && c.roomId === ch.roomId && this.available(c) && !!c.atSpot);
+    if (!others.length || ch.rng() > 0.6) return;
+    ch.showBubble('👋', pickLine(GREETING_LINES, ch.rng), 2800, now);
+    const o = others[Math.floor(ch.rng() * others.length) % others.length];
+    if (o.chatUntil < now) {
+      o.chatEmoji = '👋';
+      o.chatUntil = now + 2_400;
+    }
+  }
+
+  /** Frase de efeito: frustração a cada erro (às vezes) e vitória quando o que dava errado passa. */
+  private reactStruggle(ch: Character, failed: boolean, now: number): void {
+    if (this.visit || ch.leaving) return;
+    const streak = this.errStreak.get(ch.id) ?? 0;
+    if (failed) {
+      this.errStreak.set(ch.id, streak + 1);
+      if (ch.rng() < 0.25 + Math.min(streak, 3) * 0.2) ch.showBubble('😤', pickLine(FRUSTRATION_LINES, ch.rng), 3000, now);
+      return;
+    }
+    if (streak >= STRUGGLE_ERRORS) {
+      ch.showBubble('🎉', pickLine(VICTORY_LINES, ch.rng), 3200, now);
+      ch.setIcon('star', 2600, now);
+      this.pushEffect({ kind: 'confetti', charId: ch.id, at: now });
+    }
+    if (streak) this.errStreak.delete(ch.id);
+  }
+
+  private span(r: readonly [number, number], rng: () => number): number {
+    return r[0] + rng() * (r[1] - r[0]);
   }
 
   // =================================================================== aba oculta

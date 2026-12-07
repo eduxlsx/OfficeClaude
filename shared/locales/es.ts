@@ -4,6 +4,7 @@
 import { NET_SERVER_ES } from './net-server';
 import { OFFICE_ES } from './office';
 import { MANAGER_ES } from './manager';
+import { ECONOMY_ES } from './economy';
 
 export const ES: Readonly<Record<string, string>> = {
   // client/src/main.ts
@@ -3411,7 +3412,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Voltar ao meu escritório": "Volver a mi oficina",
   "Voltar ao meu escritório (Esc)": "Volver a mi oficina (Esc)",
   "Salas do escritório visitado": "Salas de la oficina visitada",
-  "Só o nome, o papel, a ferramenta e o status de cada agente: o resto do escritório não sai do computador do colega. Os nomes das salas são fictícios.": "Solo el nombre, el rol, la herramienta y el estado de cada agente: el resto de la oficina no sale de la computadora del colega. Los nombres de las salas son ficticios.",
+  "Só o nome, a função, a personalidade, o humor e o que cada agente está fazendo agora (sem a demanda nem o conteúdo): o resto do escritório não sai do computador do colega. Os nomes das salas são fictícios.": "Solo el nombre, la función, la personalidad, el ánimo y lo que cada agente está haciendo ahora (sin la demanda ni el contenido): el resto de la oficina no sale de la computadora del colega. Los nombres de las salas son ficticios.",
   "offline, visto {0}": "desconectado, visto {0}",
   "offline": "desconectado",
   "Escritório de {0}": "Oficina de {0}",
@@ -3422,4 +3423,5 @@ export const ES: Readonly<Record<string, string>> = {
   ...NET_SERVER_ES,
   ...OFFICE_ES,
   ...MANAGER_ES,
+  ...ECONOMY_ES,
 };

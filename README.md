@@ -9,7 +9,7 @@
   Cada projeto vira uma sala, cada agente vira um personagem em pixel art que mostra, em tempo real, o que está fazendo.
 </p>
 
-<p align="center">Baseado no <a href="https://github.com/marmottajr/habblaud">Habblaud</a> (MIT), sem a conta online do Habblaud e com uma <b>rede local entre colegas</b>, sem servidor central.</p>
+<p align="center">Com uma <b>rede entre colegas</b> (local e online, ponto a ponto, sem servidor central): acompanhe o escritório dos colegas ao vivo, receba visitas e troque moedas.</p>
 
 <p align="center">
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=node.js&logoColor=white" />
@@ -40,14 +40,21 @@ para dar a letra de cada conta). O OfficeClaude não lê credenciais e não fala
 E o escritório não precisa ficar sozinho: na primeira abertura você escolhe **o seu nome e o nome do seu escritório**,
 e os colegas que também usam o OfficeClaude na mesma rede (da empresa, do Wi-Fi ou da VPN) aparecem no painel **Rede**:
 quem está online, o tamanho de cada escritório, quantos agentes estão trabalhando e o consumo do dia — e dá para
-**visitar** o escritório de um colega. Cada computador publica só um resumo, sem pastas, conversas ou prompts. Veja em
-[Rede do OfficeClaude](#rede-do-officeclaude).
+**visitar** o escritório de um colega e acompanhar ao vivo o que cada personagem dele está fazendo (digitando,
+gravando vídeo, desenhando...), com a função, a personalidade e o humor — sem a demanda nem o conteúdo. Quem você
+visita vê o seu boneco andando pelas salas. Cada computador publica só um resumo, sem pastas, conversas ou prompts.
+Veja em [Rede do OfficeClaude](#rede-do-officeclaude).
+
+O escritório também é um jogo de gestão: o trabalho real rende moedas, as **contas** (energia, café, água e lanches)
+saem do caixa, o **humor** da equipe pesa no rendimento, e dá para pedir **empréstimo** a um colega, com juros de 15% a
+40% escolhidos por quem empresta. Veja em [Banco, contas e humor](#banco-contas-e-humor).
 
 ## Sumário
 
 - [Como é](#como-é)
 - [Instalação](#instalação)
 - [Como usar](#como-usar)
+  - [Banco, contas e humor](#banco-contas-e-humor)
 - [Contas e uso (5 horas e semanal)](#contas-e-uso-5-horas-e-semanal)
 - [Configuração](#configuração)
 - [Rede do OfficeClaude](#rede-do-officeclaude)
@@ -122,6 +129,18 @@ ela, e o endereço antigo apaga e é desmontado. Assim o prédio não fica com b
       salas vira uma gaveta e os detalhes abrem de baixo para cima. Veja como liberar o acesso pela rede local em
       <a href="#abrir-no-celular-opcional">Abrir no celular</a>.
     </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="62%"><img src="docs/screenshots/visit-live.png" alt="Visita ao escritório de Helena: Marina digitando na sala Projeto Ipê; no painel, o cartão dela com 'Agente principal · Código · Claude Code', 'Digitando', humor 78 e os traços Leitura e Economia, e a lista das salas com o que cada agente está fazendo" /></td>
+    <td width="38%"><img src="docs/screenshots/bank.png" alt="Aba Banco do painel do Escritório: contas por hora (energia, café, água e lanches), o humor da equipe, empréstimos e extrato" /></td>
+  </tr>
+  <tr>
+    <td><b>O escritório do colega, ao vivo.</b> Na visita, cada personagem aparece com o nome, a função, a personalidade,
+    o humor e o que está fazendo agora — sem a demanda nem o conteúdo.</td>
+    <td><b>Banco.</b> Contas por hora, o humor da equipe, empréstimos entre colegas e o extrato.</td>
   </tr>
 </table>
 
@@ -398,16 +417,6 @@ npm run docker:up        # ou: npm run build && npm start (e depois npm run mod:
 O `docker:up` também atualiza o mod nas contas em que ele já está instalado, instala nas que ainda não o têm (para pular: `--no-mod`) e avisa:
 "Mod atualizado para 0.3.0 na Conta D; sessões abertas: /reload-plugins". No modo Node, rode `npm run mod:install`
 depois de atualizar.
-
-#### Junto com o Habblaud na mesma máquina
-
-O OfficeClaude foi feito para conviver com um Habblaud já instalado: usa outra pasta de dados (`~/.officeclaude`, não
-`~/.habblaud`), outras portas (4848 local, 4851 celular, 4849 rede, 4850 UDP; o Habblaud usa 4747/4748) e outro mod
-(`officeclaude`, `officeclaude-permissoes`, `officeclaude-mensagens`). Rodar os dois ao mesmo tempo lê os transcripts
-duas vezes; e, se os dois mods de permissões estiverem instalados, o primeiro a responder um pedido vence — instale só
-um conjunto de plugins de permissões e mensagens. O tap de statusline (`usage:install`) também é um só por conta.
-Para aproveitar o uso 5h/semanal que o mod do Habblaud já grava, aponte `OFFICECLAUDE_USAGE_DIR` para
-`~/.habblaud/usage`.
 
 ### Desinstalar
 
@@ -903,11 +912,45 @@ pede o seu nome, o nome do escritório e a aparência do boneco. Tudo pode ser m
 - **Correio:** todos os e-mails, com filtro por estado e por setor, para abrir, arquivar e copiar o pedido. Na gaveta
   de cada agente, a seção **E-mails do Gestor** mostra os que caíram para ele.
 - **Rotina:** de tempos em tempos o Gestor sai da mesa para tomar um café, fazer um lanche, passar ao lado de quem está
-  trabalhando (👀) ou puxar uma reunião rápida no quadro de uma sala com dois ou mais agentes.
+  trabalhando (👀) ou puxar uma reunião rápida no quadro de uma sala com dois ou mais agentes. Quando a equipe está há
+  muito tempo numa tarefa longa, ele passa para **motivar** ("Bora, equipe! Falta pouco!"), e o humor dela sobe.
+- **Demanda concluída:** quando o agente que recebeu a demanda termina o trabalho, ele manda um e-mail ao Gestor com o
+  resultado (quantas tarefas e quanto tempo), e o escritório ganha um bônus de moedas. No Correio, o filtro **Demandas
+  concluídas** mostra só esses.
+- **Sala de reuniões:** uma sala fixa e chique, com mesa comprida, poltronas de couro, telão e quadro de arte (mobília
+  própria pelo Mobiliar). Agentes do mesmo projeto vão lá alinhar as ideias, e quem termina uma demanda vai apresentar o
+  resultado.
+- **Comemoração com sino:** toda sala tem um sino. Quando um projeto leva mais de 30 minutos, alguém toca o sino, todos
+  se levantam e comemoram com refrigerante, salgado e suco. A festa sai da copa e rende um bônus de moedas.
+- **Personagens mais vivos:** eles se cumprimentam ao chegar, falam do trabalho de vez em quando, soltam frases de efeito
+  quando um erro se repete ("De novo isso?!") e comemoram quando resolvem um bug difícil ("FUNCIONOU!").
 
 Os e-mails são **só do jogo**: nada sai da máquina, e o texto é montado por um modelo local, sem gastar tokens. Eles
 ficam em `~/.officeclaude/mail.json` (os últimos 300) e o perfil em `manager.json`. O texto só aparece na página do
 próprio computador. O Gestor não conta como agente e não entra no resumo da rede.
+
+### Banco, contas e humor
+
+A aba **Banco** do painel **Escritório** mostra para onde vão as moedas.
+
+- **Contas:** a energia cresce com o tamanho do escritório (salas abertas e móveis postos), e a copa (café, água e
+  lanches) é cobrada por agente que está trabalhando. As contas são lançadas a cada hora no extrato. Sem ninguém
+  produzindo, a energia continua (com as luzes baixas): é prejuízo. Enquanto o OfficeClaude está desligado, nada é
+  cobrado.
+- **Saldo negativo:** as contas são cobradas mesmo sem saldo. No vermelho, a loja trava; para sair, **venda** móveis
+  guardados no inventário (aba Loja, metade do preço) ou peça um empréstimo.
+- **Empréstimos** (pela rede online): escolha um colega conectado, o valor e em quantas parcelas quer pagar (até 6; cada
+  parcela extra acrescenta 3%). Quem empresta escolhe os juros, de 15% a 40%, e aceita ou recusa; as moedas ficam
+  guardadas até você confirmar. As parcelas são cobradas a cada 24 h, mesmo que o saldo fique negativo. Sem resposta em
+  48 h, o pedido expira e as moedas guardadas voltam.
+- **Humor:** cada personagem tem um humor de 0 a 100, que aparece na gaveta dele. Trabalho longo sem pausa, espera de
+  permissão e falta de café (saldo negativo) derrubam o humor; pausas, tarefas concluídas, comemorações e um escritório
+  confortável (móveis e plantas) levantam. A personalidade conta: quem é calmo aguenta mais, quem é viciado em café
+  sofre mais sem ele. Com a equipe de mau humor, as tarefas rendem menos moedas (até a metade), e os estressados
+  reclamam em voz alta.
+
+Tudo fica em `~/.officeclaude/progress.json`, `mood.json` e `loans.json`. Nos empréstimos, a rede leva só o id de cada
+lado, os valores e as parcelas, em mensagens diretas assinadas; nada disso entra no resumo.
 
 ### Meu dia
 
@@ -1050,17 +1093,25 @@ você no topo e, depois, cada colega — online ou offline (com "visto há"), o 
 **Atualizar** consulta todos agora; **Visitar** abre o escritório do colega.
 
 **Visita.** O escritório do colega é desenhado a partir do resumo dele: uma sala por andar (com nomes fictícios, como
-"Projeto Ipê"), os agentes no status de agora, cada um com um nome sorteado e a aparência dele. Você entra pelo elevador
-como visitante (setas/WASD ou clique para andar, **E** no elevador ou **Esc** para voltar). É só para ver: não há
-terminal, mensagens, permissões nem nada do trabalho. Colega offline aparece como no último resumo guardado, com as
-luzes apagadas.
+"Projeto Ipê"), os agentes no status de agora, cada um com o nome atual, a aparência, a função (código, vídeo, design,
+redação), a personalidade, o humor e o que está fazendo agora (digitando, gravando vídeo, desenhando, escrevendo,
+lendo, testando, pensando, esperando, de pausa), atualizado a cada 2 segundos. Você entra pelo elevador como visitante
+(setas/WASD ou clique para andar, **E** no elevador ou **Esc** para voltar). É só para ver: não há terminal,
+mensagens, permissões, demanda nem nada do conteúdo do trabalho. Colega offline aparece como no último resumo
+guardado, com as luzes apagadas.
+
+**Visita vista.** Quem você visita vê o seu boneco, com o crachá de visitante, chegar pelo elevador, passear pelas
+salas que você abre e ir embora quando você sai, com o aviso "X está visitando o seu escritório". O aviso vai pela rede
+online (mensagem direta assinada) ou, na rede local, junto com a consulta do resumo; leva só o id, se você entrou,
+andou ou saiu, e o id opaco do andar.
 
 **O que sai na rede** (`GET /api/net/office`): nome, nome do escritório, versão, quantas salas e andares, quantos agentes
 em cada status, tokens (entrada + saída) de hoje e dos últimos 7 dias, e por conta só a sigla, a ferramenta, o plano e os
 percentuais de 5 horas e da semana. Para a visita, cada andar tem um id aleatório e um nome fictício, e cada agente um id
-aleatório, o tipo (principal ou subagente), a ferramenta, o status, a aparência e um nome sorteado. **Nunca saem:**
-caminhos, nomes de pasta ou sala, títulos de sessão, prompts, atividades, tarefas, e-mails, organização, pasta de
-configuração, ids locais nem nomes de personagem editados. Os números são os reais desta máquina.
+aleatório, o tipo (principal ou subagente), a ferramenta, o status, a aparência, o nome atual do personagem, a função, a
+personalidade, o humor e o verbo da ação de agora (ex.: "digitando"). **Nunca saem:** caminhos, nomes de pasta ou sala,
+títulos de sessão, prompts, demandas, o texto das atividades (arquivos, comandos), tarefas, e-mails, organização, pasta
+de configuração nem ids locais. Os números são os reais desta máquina.
 
 **Como os colegas se acham.**
 
@@ -1549,8 +1600,7 @@ estável: o mesmo aviso vale para as atualizações do Codex.
 
 ## Licença
 
-[MIT](LICENSE). O OfficeClaude é derivado do [Habblaud](https://github.com/marmottajr/habblaud), de Márcio Junior, também
-MIT: o aviso de copyright original continua no `LICENSE`. As imagens em `client/public/assets` (logotipo, ilustrações, quadros e pôsteres) foram geradas com
+[MIT](LICENSE). As imagens em `client/public/assets` (logotipo, ilustrações, quadros e pôsteres) foram geradas com
 IA para este projeto e convertidas em pixel art pelos scripts de `scripts/assets/`.
 
 ## Vida social

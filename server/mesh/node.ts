@@ -12,7 +12,7 @@
 // Limite honesto: se nenhum membro é alcançável (todos sem porta aberta), ninguém se conecta. status() diz isso.
 import { randomBytes } from 'node:crypto';
 import { connect, createServer, type Server, type Socket } from 'node:net';
-import { MESH_LIMITS, type MeshAction, type MeshLink, type MeshMemberView, type MeshStatus } from '../../shared/network/mesh';
+import { MESH_LIMITS, type MeshAction, type MeshDirectKind, type MeshLink, type MeshMemberView, type MeshStatus } from '../../shared/network/mesh';
 import { NET_DEFAULTS, type NetOfficeSummary } from '../../shared/network/types';
 import { tr } from '../../shared/i18n';
 import { errMsg, log } from '../log';
@@ -22,7 +22,7 @@ import { MeshConn, type CloseReason } from './conn';
 import { decodeInvite, encodeInvite, formatEndpoint, isPublicAddress, normalizeHost, parseEndpoint } from './invite';
 import { NoPortMapper, type PortMapper } from './portmap';
 import { MeshStore } from './store';
-import { checkEnvelope, handshakeText, parseMessage, signCard, signEnvelope, type MemberCard, type SignedEnvelope } from './wire';
+import { checkDirect, checkEnvelope, handshakeText, parseMessage, signCard, signDirect, signEnvelope, type MemberCard, type SignedDirect, type SignedEnvelope } from './wire';
 
 /** Payload de resumo maior que isto perde agentes da lista da visita até caber (as contagens continuam reais). */
 const PAYLOAD_MAX = 96 * 1024;
@@ -51,6 +51,8 @@ export interface MeshNodeOptions {
   summary: () => NetOfficeSummary | undefined;
   onSummary: (s: NetOfficeSummary, link: MeshLink) => void;
   onBye: (id: string) => void;
+  /** Mensagem direta de outro membro para esta máquina (visita, empréstimo), já conferida (assinatura, anti-replay). */
+  onDirect?: (from: string, kind: MeshDirectKind, body: unknown) => void;
   /** Saiu da rede (ou trocou o segredo): os pares 'mesh' saem da lista. */
   onLeave?: () => void;
   onChange?: () => void;
@@ -122,6 +124,9 @@ export class MeshNode {
   private timers: NodeJS.Timeout[] = [];
   private inboundPublicAt = 0;
   private ownSeq = 0;
+  /** Mensagens diretas já vistas ("id:seq" -> quando), para não processar nem repassar duas vezes. */
+  private readonly seenDirect = new Map<string, number>();
+  private lastPublishAt = 0;
   private card?: MemberCard;
   private up = false;
   private stopped = false;
@@ -246,6 +251,31 @@ export class MeshNode {
     for (const ep of this.store.state.seeds) add(ep, false);
     pool.sort((a, b) => b.score - a.score);
     return encodeInvite({ secret, endpoints: pool.slice(0, MESH_LIMITS.codeEndpoints).map((p) => parseEndpoint(p.ep)!) });
+  }
+
+  /**
+   * Manda uma mensagem direta assinada a um membro: pela conexão direta com ele, se houver; senão pelos vizinhos, que
+   * repassam (TTL). false = esta máquina não está numa rede, o corpo é grande demais ou não há vizinho nenhum.
+   */
+  sendDirect(to: string, kind: MeshDirectKind, body: unknown): boolean {
+    if (!this.up || !this.joined || to === this.o.selfId()) return false;
+    const text = JSON.stringify(body);
+    if (text.length > MESH_LIMITS.directBytes) return false;
+    const dm = signDirect(this.store.state.signKey, { id: this.o.selfId(), to, seq: this.nextSeq(), kind, body: text });
+    this.seenDirect.set(`${dm.id}:${dm.seq}`, this.now());
+    return this.routeDirect(dm, MESH_LIMITS.ttl, undefined);
+  }
+
+  /** O membro está online (resumo recente) na rede online. */
+  memberOnline(id: string): boolean {
+    const m = this.members.get(id);
+    return !!m && this.isOnline(m, this.now());
+  }
+
+  /** Publica o resumo agora (visita ao vivo), no máximo a cada `minMs`. */
+  publishSoon(minMs = 2_000): void {
+    if (!this.up || this.now() - this.lastPublishAt < minMs) return;
+    this.tick();
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -407,6 +437,40 @@ export class MeshNode {
     if (!c.memberId) return;
     if (msg.t === 'cards') return this.mergeCards(msg.members);
     if (msg.t === 'env') return this.onEnvelope(c, msg.env, msg.ttl);
+    if (msg.t === 'dm') return this.onDirect(c, msg.dm, msg.ttl);
+  }
+
+  private onDirect(from: MeshConn, dm: SignedDirect, ttl: number): void {
+    const now = this.now();
+    if (this.seenDirect.size > 4096) for (const [k, at] of this.seenDirect) if (now - at > 11 * 60_000) this.seenDirect.delete(k);
+    const r = checkDirect(dm, { selfId: this.o.selfId(), pinned: (id) => this.store.state.pins.get(id), seen: (k) => this.seenDirect.has(k), now });
+    if (!r.ok) {
+      if (r.reason !== 'seen' && r.reason !== 'self') this.o.onEvent?.({ type: 'reject', reason: `dm_${r.reason}`, from: from.memberId });
+      return;
+    }
+    this.seenDirect.set(`${dm.id}:${dm.seq}`, now);
+    if (dm.to === this.o.selfId()) {
+      this.o.onDirect?.(dm.id, dm.kind, r.body);
+      return;
+    }
+    if (ttl > 1) this.routeDirect(dm, ttl - 1, from);
+  }
+
+  /** Entrega ao destino pela conexão direta; sem ela, a todos os vizinhos (menos quem mandou), que repassam. */
+  private routeDirect(dm: SignedDirect, ttl: number, from: MeshConn | undefined): boolean {
+    const ready = this.ready();
+    const direct = ready.find((c) => c.memberId === dm.to);
+    if (direct) {
+      direct.send({ t: 'dm', dm, ttl });
+      return true;
+    }
+    let sent = false;
+    for (const c of ready) {
+      if (c === from || c.memberId === dm.id) continue;
+      c.send({ t: 'dm', dm, ttl });
+      sent = true;
+    }
+    return sent;
   }
 
   private onHello(c: MeshConn, card: MemberCard, auth: string, members: MemberCard[]): void {
@@ -530,6 +594,7 @@ export class MeshNode {
 
   private tick(): void {
     if (!this.up) return;
+    this.lastPublishAt = this.now();
     const env = this.ownEnvelope();
     if (env) for (const c of this.ready()) c.send({ t: 'env', env, ttl: MESH_LIMITS.ttl });
     this.dialMore();

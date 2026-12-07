@@ -8,6 +8,7 @@
 // nome, papel, ferramenta e status) e Sair (botão, Esc ou o elevador da recepção). O visitante (o meu personagem, com
 // crachá) anda com o teclado e o clique; nenhum passo sai deste navegador. A cada poll o resumo novo é aplicado sem
 // reiniciar os personagens; o par offline aparece com as luzes apagadas e as salas vazias.
+import { VISIT_PING_MS, type VisitOp } from '../../../../shared/network/social';
 import { tr } from '../../../../shared/i18n';
 import type { NetPeer } from '../../../../shared/network/types';
 import type { AppearanceParts } from '../../../../shared/appearance';
@@ -21,8 +22,8 @@ import { PeerVisitController } from './controller';
 import { intentFrom, moveKeyOf } from './input';
 import { findAgent, visitBanner, visitPanel } from './model';
 
-/** Intervalo do poll do par durante a visita. */
-export const VISIT_POLL_MS = 5_000;
+/** Intervalo do poll do par durante a visita (ao vivo: o servidor consulta o colega a cada aviso). */
+export const VISIT_POLL_MS = VISIT_PING_MS;
 const NARROW_QUERY = '(max-width: 760px)';
 
 export interface PeerVisitOptions {
@@ -32,6 +33,8 @@ export interface PeerVisitOptions {
   peer: NetPeer;
   /** O par de novo (poll): `undefined` = sumiu da lista; `null` = o servidor não respondeu (fica o último). */
   loadPeer(): Promise<NetPeer | undefined | null>;
+  /** Avisa o anfitrião da visita (entrou, em qual andar está, saiu) e pede o resumo dele ao vivo. */
+  ping?(op: VisitOp, floor?: string): void;
   /** Eu na visita (nome, look e peças do personagem). */
   me: { name: string; look: 'f' | 'm'; parts?: AppearanceParts };
   /** As opções do escritório (nomes, balões, dia e noite, tema). */
@@ -95,6 +98,7 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
   const cardMeta = h('span', { class: 'ui-visit-card__meta' });
   const cardStatus = h('span', { class: 'ui-visit-card__status' });
   const cardRoom = h('span', { class: 'ui-visit-card__room' });
+  const cardTraits = h('div', { class: 'ui-visit-card__traits' });
   const card = h(
     'section',
     { class: 'ui-visit-card', hidden: true, attrs: { 'aria-live': 'polite', 'aria-label': tr('Agente') } },
@@ -106,6 +110,7 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
     ),
     cardMeta,
     h('div', { class: 'ui-visit-card__row' }, cardStatus, cardRoom),
+    cardTraits,
   );
   const emptyNote = h('p', { class: 'ui-visit-panel__empty', hidden: true });
   const roomsEl = h('ul', { class: 'ui-visit-panel__rooms' });
@@ -116,7 +121,7 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
     card,
     emptyNote,
     roomsEl,
-    h('p', { class: 'ui-visit-panel__hint', text: tr('Só o nome, o papel, a ferramenta e o status de cada agente: o resto do escritório não sai do computador do colega. Os nomes das salas são fictícios.') }),
+    h('p', { class: 'ui-visit-panel__hint', text: tr('Só o nome, a função, a personalidade, o humor e o que cada agente está fazendo agora (sem a demanda nem o conteúdo): o resto do escritório não sai do computador do colega. Os nomes das salas são fictícios.') }),
   );
   const exitHint = h('button', { class: 'ui-visit-exit', type: 'button', hidden: true, on: { click: () => exitByElevator() } }, h('kbd', { text: 'E' }), tr('Sair pelo elevador'));
   const help = h(
@@ -196,6 +201,10 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
     setText(cardStatus, a.statusText);
     cardStatus.className = `ui-visit-card__status is-${a.status}`;
     setText(cardRoom, a.room);
+    cardTraits.replaceChildren(
+      ...(a.mood ? [h('span', { class: 'ui-trait', title: tr('Humor'), text: a.mood })] : []),
+      ...a.traits.map((t) => h('span', { class: 'ui-trait', title: t.desc, text: `${t.emoji} ${t.label}` })),
+    );
     for (const b of roomsEl.querySelectorAll<HTMLElement>('.ui-visit-agent')) b.classList.toggle('is-selected', b.dataset.agent === a.id);
   }
 
@@ -226,13 +235,19 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
 
   // ------------------------------------------------------------------ poll do par
 
+  let pinged = false;
   async function poll(): Promise<void> {
     if (destroyed || (typeof document !== 'undefined' && document.hidden)) return;
+    // o anfitrião vê o visitante andando: a cada poll, em qual andar ele está
+    const floor = world.visit.visitorRoom() ?? undefined;
+    o.ping?.(pinged ? 'move' : 'enter', floor);
+    pinged = true;
     const next = await o.loadPeer();
     if (destroyed || next === null) return;
     controller.update(next);
   }
   pollTimer = setInterval(() => void poll(), VISIT_POLL_MS);
+  void poll();
 
   // ------------------------------------------------------------------ teclado e elevador
 
@@ -339,6 +354,7 @@ export function createPeerVisitScene(o: PeerVisitOptions): PeerVisitScene {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (pinged) o.ping?.('leave');
       if (pollTimer) clearInterval(pollTimer);
       cancelAnimationFrame(raf);
       offSelect();

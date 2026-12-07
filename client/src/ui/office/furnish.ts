@@ -42,6 +42,7 @@ const CAT_COLOR: Readonly<Record<CatalogCategory, string>> = {
   writing: '#a9744a',
   code: '#3f6fa8',
   manager: '#c9a24a',
+  meeting: '#6f8fd8',
 };
 
 const PROBLEM_TEXT: Readonly<Record<string, string>> = {
@@ -124,7 +125,7 @@ export class FurnishEditor {
 
   open(areaId: string): void {
     const st = officeState(this.ctx);
-    const a = st?.office.manager?.id === areaId ? st.office.manager : st?.office.areas.find((x) => x.id === areaId);
+    const a = st?.office.manager?.id === areaId ? st.office.manager : st?.office.meeting?.id === areaId ? st.office.meeting : st?.office.areas.find((x) => x.id === areaId);
     if (!a) return;
     this.area = a;
     this.saved = areaItems(a);
@@ -218,7 +219,7 @@ export class FurnishEditor {
     this.storeBtn.disabled = !sel;
     const desks = deskCount(this.items);
     const problems: string[] = [];
-    if (desks < 1) problems.push(tr('A sala precisa de ao menos uma mesa de trabalho.'));
+    if (desks < 1 && this.area?.type !== 'meeting') problems.push(tr('A sala precisa de ao menos uma mesa de trabalho.'));
     if (this.blocked.size) problems.push(tr('{0} lugar(es) sem passagem (em vermelho): abra caminho até eles.', [this.blocked.size]));
     const dirty = JSON.stringify(this.items) !== JSON.stringify(this.saved);
     setText(this.status, problems.length ? problems.join(' ') : tr('{0} mesa(s) de trabalho. {1}', [desks, dirty ? tr('Alterações não salvas.') : tr('Tudo salvo.')]));

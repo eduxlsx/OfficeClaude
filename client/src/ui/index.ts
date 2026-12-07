@@ -308,7 +308,7 @@ export function createUI(root: HTMLElement, store: OfficeStore, world: WorldApi,
   topbar.addPanelButton(projectCity.button);
   topbar.addStatus(projectCity.chip);
   // Escritório montável: salas por tipo, móveis e loja; o selo de nível e moedas na linha da marca abre o painel.
-  const officePanel = new OfficePanel(ctx);
+  const officePanel = new OfficePanel(ctx, net);
   topbar.addPanelButton(officePanel.button);
   const progressChip = new ProgressChip(ctx, () => officePanel.toggle(), (n) => toasts.push(n));
   topbar.addStatus(progressChip.el);

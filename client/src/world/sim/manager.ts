@@ -11,13 +11,15 @@ export const MANAGER_BREAK_MS: readonly [number, number] = [40_000, 120_000];
 /** Quanto tempo digitando o e-mail antes do envelope sair. */
 export const MANAGER_TYPE_MS = 1_500;
 
-export type ManagerActivity = 'coffee' | 'snack' | 'supervise' | 'meeting' | 'stroll';
+export type ManagerActivity = 'coffee' | 'snack' | 'supervise' | 'motivate' | 'meeting' | 'stroll';
 
 /** Peso de cada saída (supervisionar e reunião só valem com gente trabalhando). */
 const WEIGHTS: Readonly<Record<ManagerActivity, number>> = {
   coffee: 3,
   snack: 2,
   supervise: 4,
+  /** Tarefa demorada: quase sempre a prioridade. */
+  motivate: 12,
   meeting: 2,
   stroll: 1,
 };

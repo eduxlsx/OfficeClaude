@@ -207,7 +207,10 @@ export type FurnitureKind =
   | 'trophy_case' // 1x1 estante de vidro com troféus.
   | 'globe' // 1x1 globo terrestre no pé de madeira.
   | 'minibar' // 1x1 frigobar com garrafas em cima.
-  | 'art_frame'; // parede, 2 tiles. Quadro de arte com moldura dourada.
+  | 'art_frame' // parede, 2 tiles. Quadro de arte com moldura dourada.
+  // --- sala de reuniões e comemoração (aditivo)
+  | 'conference_table' // 5x2 mesa de reunião comprida laqueada.
+  | 'bell'; // parede, 1 tile. Sino de comemoração (toda sala tem um).
 
 export interface FurnitureDef {
   mount: 'floor' | 'wall';
@@ -297,6 +300,8 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDef>> = {
   globe: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
   minibar: { mount: 'floor', footprint: { w: 1, h: 1 }, blocks: true },
   art_frame: { mount: 'wall', footprint: { w: 2, h: 0 }, blocks: false },
+  conference_table: { mount: 'floor', footprint: { w: 5, h: 2 }, blocks: true },
+  bell: { mount: 'wall', footprint: { w: 1, h: 0 }, blocks: false },
 };
 
 export type FloorKind =

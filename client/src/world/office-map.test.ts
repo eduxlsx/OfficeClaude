@@ -53,6 +53,7 @@ const office = (mode: OfficeLayout['mode'], pins: Record<string, string> = {}): 
   pins,
   inventory: {},
   manager: { id: 'amanager', type: 'manager', span: 1 },
+  meeting: { id: 'ameeting', type: 'meeting', span: 1 },
 });
 
 describe('OfficeMapper', () => {
@@ -62,7 +63,7 @@ describe('OfficeMapper', () => {
     expect(m.map(s, T0)).toBe(s);
     const p = snap(office('project'), [agent('a', '/p/site')]);
     const out = m.map(p, T0);
-    expect(out.rooms.map((r) => r.id)).toEqual(['area:amanager', ...p.rooms.map((r) => r.id)]);
+    expect(out.rooms.map((r) => r.id)).toEqual(['area:amanager', 'area:ameeting', ...p.rooms.map((r) => r.id)]);
     expect(out.rooms[0].slot).toBe(-1);
     expect(out.agents).toBe(p.agents);
   });
@@ -72,10 +73,10 @@ describe('OfficeMapper', () => {
     const png = act('1', 'edit', 'logo.png');
     const ts = act('2', 'edit', 'app.ts');
     const out = m.map(snap(office('typed'), [agent('d', '/p/site', png), agent('c', '/p/site', ts)]), T0);
-    expect(out.rooms.map((r) => r.id)).toEqual(['area:amanager', 'area:acode', 'area:adesign']);
-    expect(out.rooms[2].area?.type).toBe('design');
+    expect(out.rooms.map((r) => r.id)).toEqual(['area:amanager', 'area:ameeting', 'area:acode', 'area:adesign']);
+    expect(out.rooms[3].area?.type).toBe('design');
     // ninguém vai para a sala do Gestor
-    expect(out.agents.some((a) => a.roomId === 'area:amanager')).toBe(false);
+    expect(out.agents.some((a) => a.roomId === 'area:amanager' || a.roomId === 'area:ameeting')).toBe(false);
     expect(Object.fromEntries(out.agents.map((a) => [a.id, a.roomId]))).toEqual({ d: 'area:adesign', c: 'area:acode' });
     // um só sinal de código não tira o designer da sala de design
     const again = m.map(snap(office('typed'), [agent('d', '/p/site', act('3', 'edit', 'x.ts'))]), T0 + 1000);
@@ -88,9 +89,9 @@ describe('OfficeMapper', () => {
     const pinned = m.map(snap(office('typed', { '/p/site': 'adesign' }), [agent('c', '/p/site', act('1', 'edit', 'a.ts'))]), T0);
     expect(pinned.agents[0].roomId).toBe('area:adesign');
     const open = m.map(snap(office('open'), [agent('c', '/p/site', act('2', 'edit', 'a.png'))]), T0);
-    expect(open.rooms).toHaveLength(2);
-    expect(open.rooms[1].area?.span).toBe(2);
-    expect(open.agents[0].roomId).toBe(open.rooms[1].id);
+    expect(open.rooms).toHaveLength(3);
+    expect(open.rooms[2].area?.span).toBe(2);
+    expect(open.agents[0].roomId).toBe(open.rooms[2].id);
   });
 
   it('subagente sem tipo ainda fica na área do pai', () => {

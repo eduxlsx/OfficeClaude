@@ -11,6 +11,8 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [2.0.0] - 2026-12-07
+
 ### Adicionado
 
 - **O Gestor (você no escritório).** Na primeira abertura, a tela *Crie seu gestor* pede o seu nome, o nome do
@@ -54,6 +56,33 @@ nova e o commit ganha a tag `vX.Y.Z`.
   (`OFFICECLAUDE_MESH_UPNP=0` não pede); IPv6 global é anunciado direto; quem não é alcançável é repassado por outro
   membro (TTL e deduplicação, até 8 vizinhos e 256 membros).
 - O resumo da rede ganhou o **nível** do escritório (campo opcional `level`, 1 a 50), mostrado no painel Rede.
+- **Escritório dos colegas ao vivo.** Na Visita, os personagens do colega aparecem com o nome atual, a função (código,
+  vídeo, design, redação), a personalidade, o humor e o que estão fazendo agora (digitando, gravando vídeo, desenhando,
+  escrevendo, lendo, testando, pensando, esperando, de pausa), atualizados a cada 2 s. A demanda, os títulos, os
+  prompts, os caminhos e os arquivos continuam fora do resumo.
+- **Visita vista pelo anfitrião.** Quem você visita vê o seu boneco, com o crachá de visitante, chegar pelo elevador,
+  conhecer as salas que você abre e ir embora quando você sai, com o aviso "X está visitando o seu escritório".
+  Funciona pela rede online (mensagem direta assinada) e pela rede local.
+- **Banco e empréstimos entre colegas.** Aba **Banco** no painel do Escritório: peça moedas a um colega da rede online
+  em até 6 parcelas (cada parcela extra acrescenta 3%); quem empresta escolhe os juros, de 15% a 40%, e aceita ou
+  recusa; as moedas ficam guardadas até você confirmar. As parcelas são cobradas a cada 24 h, mesmo que o saldo fique
+  negativo, e o extrato mostra cada lançamento.
+- **Contas do escritório.** Energia que cresce com o tamanho do escritório (salas e móveis) e copa (café, água e
+  lanches) por quem está trabalhando, cobradas a cada hora. Sem ninguém produzindo, a energia continua: é prejuízo. O
+  saldo pode ficar negativo: aí a loja trava e dá para **vender** móveis do inventário (metade do preço) ou pedir um
+  empréstimo.
+- **Humor dos personagens.** Trabalho longo sem pausa, espera de permissão e falta de café derrubam o humor; pausa,
+  tarefas concluídas e um escritório confortável levantam. Com a equipe de mau humor, as tarefas rendem menos moedas
+  (até a metade), e os estressados reclamam. O humor aparece na gaveta do agente.
+- **Sala de reuniões chique.** Uma sala fixa com mesa comprida, poltronas de couro, telão e quadro de arte. Agentes do
+  mesmo projeto vão lá alinhar as ideias, e quem termina uma demanda vai apresentar o resultado.
+- **Demanda concluída.** Quando o agente termina uma demanda, ele manda um e-mail ao Gestor com o resultado (filtro
+  *Demandas concluídas* no Correio) e o escritório ganha um bônus de moedas.
+- **Comemoração com sino.** Toda sala tem um sino: quando um projeto leva mais de 30 minutos, alguém toca, todos se
+  levantam e comemoram com refrigerante, salgado e suco (a festa sai da copa e rende um bônus). Em trabalho longo, o
+  Gestor passa para motivar a equipe.
+- **Personagens mais vivos.** Frases de efeito quando se frustram com um erro e quando resolvem um bug, cumprimentos ao
+  chegar e conversas sobre o trabalho de vez em quando.
 
 ## [1.0.0] - 2026-12-05
 

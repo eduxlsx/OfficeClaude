@@ -4,6 +4,7 @@ import { FURNITURE, type FurnitureKind } from '../api';
 import { trim, type BufFurniture } from '../core/sprite';
 import * as C from './common';
 import * as G from './manager';
+import * as R from './meeting';
 import * as O from './office';
 import * as S from './studio';
 import * as W from './wall';
@@ -28,6 +29,7 @@ export const SEED_VARIATIONS: Partial<Record<FurnitureKind, number>> = {
   aquarium: 3,
   trophy_case: 3,
   art_frame: 3,
+  conference_table: 3,
 };
 
 /** Normaliza variante/estado para valores válidos do catálogo. */
@@ -167,6 +169,10 @@ function build(kind: FurnitureKind, variant: string | undefined, state: number, 
       return G.minibar();
     case 'art_frame':
       return G.artFrame(seed);
+    case 'conference_table':
+      return R.conferenceTable(seed);
+    case 'bell':
+      return R.bell();
   }
 }
 

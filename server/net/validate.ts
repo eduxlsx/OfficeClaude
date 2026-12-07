@@ -2,6 +2,8 @@
 // defeituoso ou malicioso: tudo é conferido por tipo e limite (NET_LIMITS) e COPIADO campo a campo; campos extras
 // são descartados e qualquer coisa fora do formato derruba o pacote inteiro (null). Textos passam por
 // parseIdentityName/parseCharacterName (sem controles nem marcas de direção); a página ainda os mostra só como texto.
+import { isNetAct, isWorkType } from '../../shared/network/live';
+import { TRAIT_IDS, type TraitId } from '../../shared/world/traits';
 import { parseAppearanceParts, parseCharacterName } from '../../shared/appearance';
 import { isIdentityId, parseIdentityName } from '../../shared/network/identity';
 import { NET_APP, NET_LEVEL, NET_LIMITS, NET_PROTOCOL_VERSION } from '../../shared/network/types';
@@ -80,6 +82,14 @@ function parseAgent(raw: unknown): NetAgent | null {
   const provider: NetProvider = PROVIDERS.includes(r.provider as NetProvider) ? (r.provider as NetProvider) : 'claude';
   const out: NetAgent = { id: r.id, kind: r.kind, provider, status: r.status as NetAgentStatus, look: r.look, name, parts };
   if (r.kind === 'sub' && typeof r.parentId === 'string' && AGENT_ID.test(r.parentId)) out.parentId = r.parentId;
+  // ao vivo (opcionais): valor fora do formato só cai, o agente continua
+  if (isNetAct(r.act)) out.act = r.act;
+  if (isWorkType(r.role)) out.role = r.role;
+  if (Array.isArray(r.traits) && r.traits.length <= 4) {
+    const traits = [...new Set(r.traits.filter((t): t is TraitId => typeof t === 'string' && (TRAIT_IDS as readonly string[]).includes(t)))];
+    if (traits.length) out.traits = traits;
+  }
+  if (typeof r.mood === 'number' && Number.isInteger(r.mood) && r.mood >= 0 && r.mood <= 100) out.mood = r.mood;
   return out;
 }
 

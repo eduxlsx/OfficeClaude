@@ -6,7 +6,7 @@
 //   (`floorLabel`), `path` vazio, semente = `hash32(id do andar)`.
 // - Um agente por agente do andar, com o id opaco prefixado (`peer:`, também no `parentId` e na conta): os ids da
 //   visita nunca se misturam com os do escritório local (a carteira da vida social guarda os `peer:` à parte).
-//   Sem atividade, tarefas, shells, título nem modelo; estatísticas zeradas; os tempos são "agora", porque nenhum
+//   Sem tarefas, shells, título nem modelo; a atividade é só o verbo do ao vivo (digitando, gravando...), sem conteúdo; estatísticas zeradas; os tempos são "agora", porque nenhum
 //   tempo vem do par. Semente = `hash32(id opaco)`, a mesma da aparência achatada que o par mandou.
 // - Contas fictícias, uma por ferramenta ("Claude Code", "Codex"...), sem e-mail, plano nem uso.
 // - Par offline (`hidden`): as salas ficam, sem ninguém (a cena apaga as luzes).
@@ -19,6 +19,8 @@ import { tr } from '../i18n';
 import { NET_LIMITS, type NetAgent, type NetFloor } from '../network/types';
 import { PEER_ID_PREFIX } from '../network/routes';
 import type { AccountInfo, AgentInfo, AgentStatus, OfficeSnapshot, Provider, RoomInfo } from '../types';
+import { activityOfAct, isNetAct, isWorkType, workTypeLabel } from '../network/live';
+import { TRAIT_IDS, type TraitId } from './traits';
 import { floorLabel } from './floor-labels';
 
 export { PEER_ID_PREFIX };
@@ -90,7 +92,9 @@ export function applyPeerUpdate(snapshot: OfficeSnapshot, floors: readonly NetFl
     const prev = prevAgents.get(a.id);
     if (!prev) return a;
     const same = prev.status === a.status;
-    return { ...a, startedAt: prev.startedAt, statusSince: same ? prev.statusSince : now, lastEventAt: same ? prev.lastEventAt : now };
+    // a mesma ação continua a mesma atividade (não "recomeça" a cada resumo)
+    const act = a.activity && prev.activity?.id === a.activity.id ? { activity: prev.activity, recent: prev.recent } : {};
+    return { ...a, ...act, startedAt: prev.startedAt, statusSince: same ? prev.statusSince : now, lastEventAt: same ? prev.lastEventAt : now };
   });
   const accounts = toolAccounts(agents);
   if (sameJson([rooms, agents, accounts], [snapshot.rooms, snapshot.agents, snapshot.accounts])) return snapshot;
@@ -156,6 +160,19 @@ function agentInfo(a: NetAgent, roomId: string, now: number, present: ReadonlySe
   if (kind === 'sub' && isId(a.parentId) && a.parentId !== a.id && present.has(a.parentId)) info.parentId = peerId(a.parentId);
   const parts = partsOf(a.parts);
   if (parts) info.parts = parts;
+  // ao vivo: o verbo vira uma atividade sem conteúdo (o personagem anima digitando, gravando...), a função entra no
+  // papel, e os traços e o humor reais do colega substituem os da semente
+  const work = isWorkType(a.role) ? a.role : undefined;
+  if (work) info.role = `${info.role} · ${workTypeLabel(work)}`;
+  if (isNetAct(a.act)) {
+    info.activity = activityOfAct(a.act, work, now, `${id}:${a.act}`);
+    info.recent = [info.activity];
+  }
+  if (Array.isArray(a.traits)) {
+    const traits = [...new Set(a.traits.filter((t): t is TraitId => typeof t === 'string' && (TRAIT_IDS as readonly string[]).includes(t)))].slice(0, 3);
+    if (traits.length) info.traits = traits;
+  }
+  if (typeof a.mood === 'number' && Number.isFinite(a.mood)) info.mood = Math.round(Math.min(100, Math.max(0, a.mood)));
   return info;
 }
 

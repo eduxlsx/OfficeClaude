@@ -9,6 +9,8 @@ import type { NetIdentityMeta, NetMeta } from './network/types';
 import type { OfficeArea, OfficeLayout } from './office';
 import type { ProgressInfo } from './progress';
 import type { ManagerMeta } from './manager';
+import type { TraitId } from './world/traits';
+import type { GuestInfo } from './network/social';
 
 export type AgentKind = 'main' | 'sub';
 
@@ -213,6 +215,10 @@ export interface AgentInfo {
   /** Quando o status mudou pela última vez (epoch ms). */
   statusSince: number;
   stats: AgentStats;
+  /** Humor do personagem, 0..100 (server/economy/mood.ts). Ausente nos agentes do demo e nos que acabaram de chegar. */
+  mood?: number;
+  /** Traços de personalidade vindos de um colega (visita): substituem os da semente. Só nos agentes `peer:`. */
+  traits?: TraitId[];
   /** Semente 32-bit para a aparência determinística do personagem. */
   seed: number;
   /** Peças escolhidas no editor do personagem, aplicadas por cima da aparência da `seed` (ver shared/appearance.ts). */
@@ -438,6 +444,10 @@ export interface OfficeSnapshot {
     progress?: ProgressInfo;
     /** O Gestor (o boneco da pessoa) e o resumo dos e-mails, sem texto (shared/manager.ts). Ausente nos testes e no timelapse. */
     manager?: ManagerMeta;
+    /** Colegas visitando este escritório agora (shared/network/social.ts). Ausente sem visita. */
+    guests?: GuestInfo[];
+    /** Empréstimos: quantos esperam uma decisão sua. Ausente sem nenhum. */
+    bank?: { pending: number };
   };
 }
 

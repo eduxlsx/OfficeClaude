@@ -1,10 +1,11 @@
 // Personalidades dos personagens — funções PURAS e determinísticas (mesma semente = mesma pessoa em
 // qualquer navegador). Cada agente tem 2 ou 3 traços, que mudam o que prefere fazer quando está à toa,
 // com quem anda e o que fala; pares de agentes podem ter amizade ou rivalidade.
-import { mulberry32 } from '../../../../shared/hash';
 import { IDLE_WEIGHTS, type IdleActivity } from '../sim/behavior';
 import { tr } from '../../../../shared/i18n';
-import { TRAIT_IDS, traitsClash, type TraitId } from '../../../../shared/world/traits';
+import type { TraitId } from '../../../../shared/world/traits';
+import { mix, traitsWithRng } from '../../../../shared/world/persona-traits';
+import { mulberry32 } from '../../../../shared/hash';
 
 // Os ids, os rótulos e os pares que não combinam ficam em shared/world/traits.ts (os mesmos do jogador do OfficeClaude
 // World); re-exportados aqui para quem já importava deste módulo.
@@ -35,28 +36,13 @@ export interface Persona {
   catchphrase: string;
 }
 
-/** Mistura de 32 bits (sementes próximas viram sequências bem diferentes). */
-function mix(seed: number): number {
-  let h = (seed ^ 0x5bd1e995) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return (h ^ (h >>> 15)) >>> 0;
-}
-
 const cache = new Map<number, Persona>();
 
 /** Personalidade do agente com esta semente (2 ou 3 traços sem conflito). */
 export function personaFor(seed: number): Persona {
   const hit = cache.get(seed);
   if (hit) return hit;
-  const rng = mulberry32(mix(seed));
-  const n = rng() < 0.55 ? 2 : 3;
-  const traits: TraitId[] = [];
-  for (let guard = 0; traits.length < n && guard < 40; guard++) {
-    const t = TRAIT_IDS[Math.floor(rng() * TRAIT_IDS.length) % TRAIT_IDS.length];
-    if (traits.includes(t) || traits.some((o) => traitsClash(o, t))) continue;
-    traits.push(t);
-  }
+  const { traits, rng } = traitsWithRng(seed);
   let sociability = 0.45 + rng() * 0.3;
   if (traits.includes('timidez')) sociability -= 0.3;
   if (traits.includes('fofoca')) sociability += 0.2;
@@ -69,6 +55,23 @@ export function personaFor(seed: number): Persona {
   const p: Persona = { traits, sociability: clamp01(sociability), skill: clamp01(skill), catchphrase };
   if (cache.size > 500) cache.clear();
   cache.set(seed, p);
+  return p;
+}
+
+const withTraits = new Map<string, Persona>();
+/**
+ * Personalidade de um agente: a da semente, com os traços que vieram de fora quando houver (o colega publica os traços
+ * reais dos personagens dele na rede; a visita usa esses em vez dos da semente local).
+ */
+export function personaOf(info: { seed: number; traits?: readonly TraitId[] }): Persona {
+  const base = personaFor(info.seed);
+  if (!info.traits?.length) return base;
+  const key = `${info.seed}:${info.traits.join(',')}`;
+  const hit = withTraits.get(key);
+  if (hit) return hit;
+  const p: Persona = { ...base, traits: [...info.traits] };
+  if (withTraits.size > 500) withTraits.clear();
+  withTraits.set(key, p);
   return p;
 }
 

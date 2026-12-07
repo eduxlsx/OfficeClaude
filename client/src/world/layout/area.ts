@@ -16,6 +16,7 @@ const TYPE_TINT: Readonly<Record<AreaType, { carpet: string; carpet2: string }>>
   writing: { carpet: '#a9744a', carpet2: '#d2a37a' },
   general: { carpet: '#4f9a6b', carpet2: '#86c79d' },
   manager: { carpet: '#7a2f3a', carpet2: '#b0505e' },
+  meeting: { carpet: '#2f3f6e', carpet2: '#4f6bb0' },
 };
 
 export function typeTheme(base: RoomTheme, type: AreaType): RoomTheme {
@@ -58,6 +59,7 @@ const SKU_KIND: Readonly<Record<string, FurnitureKind>> = {
   notes_wall: 'notes_wall',
   server_rack: 'server_rack',
   aquarium: 'aquarium',
+  conference_table: 'conference_table',
   trophy_case: 'trophy_case',
   globe: 'globe',
   minibar: 'minibar',
@@ -123,6 +125,8 @@ export function layoutArea(input: AreaInput, theme: RoomTheme): AreaLayout {
     b.spot('switch', DOOR_X - 1, 2, 'up', { dy: -3 });
   }
   b.spot('whiteboard', north ? 4 : 2, 2, 'up', { dx: 8, dy: 2 });
+  // sino de comemoração (o turno longo concluído toca e a sala faz festa)
+  b.wall('bell', north ? 2.5 : 4.5, undefined, { order: 0.62 });
 
   // ---- móveis
   const items = areaItems(input.area);
@@ -151,6 +155,9 @@ export function layoutArea(input: AreaInput, theme: RoomTheme): AreaLayout {
     b.spot('stand', x, y, d, y === 9 ? { dy: -2 } : {});
     nStands++;
   }
+
+  // sino: em pé no mesmo ponto do quadro, deslocado para o lado dele (por último, para não mudar os ids dos outros)
+  b.spot('bell', north ? 4 : 2, 2, 'up', { dx: north ? -8 : 24, dy: 2 });
 
   // ---- sombreamento quando a luz está apagada (salas ao norte: a mureta sul fica clara)
   const p = { x: rect.x * TILE, y: rect.y * TILE, w: rect.w * TILE, h: rect.h * TILE };

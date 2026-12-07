@@ -164,6 +164,34 @@ export class ManagerService {
     return this.add({ id: this.newMailId(), at: activity.at || now, source: 'prompt', sector: classifyDemand(text), to: agent.id, toName: agent.name, text, state: 'delivered' });
   }
 
+  /**
+   * O agente terminou o turno: a demanda mais recente dele que ainda não foi concluída vira um e-mail de volta ao
+   * Gestor ("concluí"). Um só por demanda; as mais velhas dele que ficaram abertas também fecham, sem e-mail.
+   */
+  onTurnDone(agent: AgentInfo, durationMs?: number): Mail | null {
+    if (agent.kind !== 'main') return null;
+    const open = this.mails.filter((m) => m.to === agent.id && (m.source === 'prompt' || m.source === 'demand') && !m.doneAt && m.state !== 'pending');
+    if (!open.length) return null;
+    const now = this.now();
+    for (const m of open) m.doneAt = now;
+    const last = open[0];
+    const tasks = agent.tasks.filter((t) => t.status === 'completed').length;
+    const minutes = durationMs !== undefined ? Math.round(durationMs / 60_000) : undefined;
+    return this.add({
+      id: this.newMailId(),
+      at: now,
+      source: 'done',
+      sector: last.sector,
+      to: agent.id,
+      toName: agent.name,
+      text: last.text,
+      state: 'delivered',
+      ref: last.id,
+      ...(tasks ? { tasks } : {}),
+      ...(minutes !== undefined ? { minutes } : {}),
+    });
+  }
+
   /** Aplica uma operação da página; lança ManagerError se não pode. */
   apply(raw: unknown): { profile: ManagerProfile; mails: Mail[]; mail?: Mail; delivered?: DeliverResult } {
     if (!raw || typeof raw !== 'object') throw new ManagerError(400, tr('operação inválida'));

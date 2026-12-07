@@ -1,6 +1,7 @@
 // Gaveta de detalhes (direita): agente ou sala selecionados. "Dispensar" tira o personagem do escritório desta
 // página até a sessão fazer algo novo (ui/dismiss.ts). Agente do Codex: selo "Codex", textos dele (onde
 // responder, o terminal, a aprovação no lugar do modo de permissão, sem custo) e a dica dos hooks do Codex.
+import { MOOD_EMOJI, moodLevel, type MoodLevel } from '../../../shared/economy';
 import type { Activity, AgentInfo, FeedItem, RecentSession, RoomInfo, ShellJob, TaskItem } from '../../../shared/types';
 import { roomTheme } from '../art';
 import { createAvatarPlaceholder, updateAvatar } from './avatar';
@@ -196,6 +197,7 @@ class AgentView {
   private avatar: HTMLElement;
   private name: HTMLElement;
   private role: HTMLElement;
+  private mood: HTMLElement;
   private title: HTMLElement;
   private accChip: HTMLElement;
   private accName: HTMLElement;
@@ -279,6 +281,7 @@ class AgentView {
     this.avatar = createAvatarPlaceholder('lg');
     this.name = h('h2', { class: 'ui-hero__name' });
     this.role = h('span', { class: 'ui-role' });
+    this.mood = h('span', { class: 'ui-mood', hidden: true });
     this.title = h('p', { class: 'ui-hero__title' });
     this.accChip = createAccountChip('md');
     this.accName = h('span', { class: 'ui-hero__acc-name' });
@@ -290,7 +293,7 @@ class AgentView {
     const heroText = h(
       'div',
       { class: 'ui-hero__text' },
-      h('div', { class: 'ui-hero__line' }, this.name, this.character.button, this.role),
+      h('div', { class: 'ui-hero__line' }, this.name, this.character.button, this.role, this.mood),
       h('div', { class: 'ui-hero__acc' }, this.accChip, this.accName, this.accProv, this.accEmail),
       h('div', { class: 'ui-hero__where' }, h('span', { class: 'ui-muted', text: tr('Sala') }), this.roomBtn),
     );
@@ -564,6 +567,15 @@ class AgentView {
     this.character.render(a, !!live);
     setText(this.role, roleLabel(a));
     setVariant(this.role, 'ui-role--', a.kind);
+    // humor (0..100): mau humor rende menos moedas, estressa e faz reclamar
+    const mood = typeof a.mood === 'number' ? a.mood : undefined;
+    setHidden(this.mood, mood === undefined);
+    if (mood !== undefined) {
+      const lvl = moodLevel(mood);
+      setText(this.mood, `${MOOD_EMOJI[lvl]} ${Math.round(mood)}`);
+      setTitle(this.mood, tr('Humor: {0}', [moodName(lvl)]));
+      setVariant(this.mood, 'ui-mood--', lvl);
+    }
     setText(this.title, a.title ?? '');
     setHidden(this.title, !a.title);
     setTitle(this.title, a.title ?? '');
@@ -1084,5 +1096,21 @@ export class Drawer implements UiComponent {
       setText(this.heading, tr('Sala'));
       this.roomView.render();
     }
+  }
+}
+
+/** Nome do nível de humor. */
+function moodName(l: MoodLevel): string {
+  switch (l) {
+    case 'great':
+      return tr('ótimo');
+    case 'good':
+      return tr('bom');
+    case 'meh':
+      return tr('mais ou menos');
+    case 'bad':
+      return tr('mal-humorado');
+    case 'stressed':
+      return tr('estressado');
   }
 }

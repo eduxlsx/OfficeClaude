@@ -9,10 +9,12 @@ export type { WorkType } from './worktype';
  * Tipo de uma área: os quatro tipos de trabalho, a sala geral (fica com quem não tem sala do seu tipo) e a sala do
  * Gestor (fixa, uma só, sem agentes; ver OfficeLayout.manager). AREA_TYPES lista só os tipos que a pessoa escolhe.
  */
-export type AreaType = WorkType | 'general' | 'manager';
+export type AreaType = WorkType | 'general' | 'manager' | 'meeting';
 export const AREA_TYPES: readonly AreaType[] = ['code', 'video', 'design', 'writing', 'general'];
 /** Id fixo da sala do Gestor. */
 export const MANAGER_AREA_ID = 'amanager';
+/** A sala de reuniões chique (fixa, uma só): os agentes vão lá discutir ideias e apresentar o que fizeram. */
+export const MEETING_AREA_ID = 'ameeting';
 
 /**
  * - typed: cada agente vai para a sala do tipo do que está fazendo (fixações por projeto valem antes);
@@ -59,11 +61,13 @@ export interface OfficeLayout {
   inventory: Record<string, number>;
   /** A sala fixa do Gestor (type 'manager', id MANAGER_AREA_ID): não sai, não muda de tipo, não conta nos lotes. */
   manager: OfficeArea;
+  /** A sala de reuniões chique (type 'meeting', id MEETING_AREA_ID): fixa como a do Gestor, sem agentes fixos. */
+  meeting: OfficeArea;
 }
 
 // ------------------------------------------------------------------------------------------------ catálogo
 
-export type CatalogCategory = 'desks' | 'seats' | 'tables' | 'decor' | 'plants' | 'wall' | 'video' | 'design' | 'writing' | 'code' | 'manager';
+export type CatalogCategory = 'desks' | 'seats' | 'tables' | 'decor' | 'plants' | 'wall' | 'video' | 'design' | 'writing' | 'code' | 'manager' | 'meeting';
 
 export interface CatalogItem {
   sku: string;
@@ -151,6 +155,7 @@ export const CATALOG: readonly CatalogItem[] = [
   { sku: 'globe', name: 'Globo', category: 'manager', mount: 'floor', w: 1, h: 1, price: 45, level: 2 },
   { sku: 'minibar', name: 'Frigobar', category: 'manager', mount: 'floor', w: 1, h: 1, price: 70, level: 3 },
   { sku: 'art_frame', name: 'Quadro de arte', category: 'manager', mount: 'wall', w: 2, h: 0, price: 80, level: 5 },
+  { sku: 'conference_table', name: 'Mesa de reunião comprida', category: 'meeting', mount: 'floor', w: 5, h: 2, price: 220, level: 3 },
 ];
 
 const BY_SKU = new Map(CATALOG.map((c) => [c.sku, c]));
@@ -253,6 +258,7 @@ const AREA_NAMES: Readonly<Record<AreaType, string>> = {
   writing: 'Sala de redação',
   general: 'Sala geral',
   manager: 'Sala do Gestor',
+  meeting: 'Sala de reuniões',
 };
 
 /** Nome padrão da área (em português; a página traduz). */
@@ -352,9 +358,38 @@ function managerItems(): PlacedItem[] {
   ];
 }
 
+/** Sala de reuniões chique: mesa comprida com poltronas de couro dos dois lados, TV, quadro de arte e plantas. */
+function meetingItems(): PlacedItem[] {
+  const seats: PlacedItem[] = [];
+  for (let i = 0; i < 5; i++) {
+    seats.push({ id: `mtop${i}`, sku: 'leather_armchair', x: 4 + i, y: 4, d: 'down' });
+    seats.push({ id: `mbot${i}`, sku: 'leather_armchair', x: 4 + i, y: 7, d: 'up' });
+  }
+  return [
+    { id: 'mtable', sku: 'conference_table', x: 4, y: 5 },
+    ...seats,
+    { id: 'mtv', sku: 'tv', x: 10, y: 0 },
+    { id: 'mart', sku: 'art_frame', x: 12, y: 0 },
+    { id: 'mplant1', sku: 'plant_tall', x: 1, y: 3, v: 'monstera' },
+    { id: 'mplant2', sku: 'plant_tall', x: 14, y: 2, v: 'palm' },
+    { id: 'mbar', sku: 'minibar', x: 13, y: 2 },
+    { id: 'mtable2', sku: 'coffee_table', x: 11, y: 7 },
+    { id: 'marm1', sku: 'armchair', x: 10, y: 7, d: 'right' },
+    { id: 'marm2', sku: 'armchair', x: 13, y: 7, d: 'left' },
+    { id: 'mlamp', sku: 'floor_lamp', x: 14, y: 8 },
+    { id: 'mplant3', sku: 'plant_small', x: 1, y: 8, v: 'flower' },
+  ];
+}
+
+/** Áreas fixas (Gestor e reuniões): não precisam de mesa de trabalho. */
+export function isFixedArea(type: AreaType): boolean {
+  return type === 'manager' || type === 'meeting';
+}
+
 /** Móveis padrão de uma área (determinísticos; a pessoa pode mudar tudo no modo Mobiliar). */
 export function defaultItems(type: AreaType, span: number): PlacedItem[] {
   if (type === 'manager') return managerItems();
+  if (type === 'meeting') return meetingItems();
   const wood = type === 'design' ? 'white' : type === 'writing' ? 'dark' : 'wood';
   const items: PlacedItem[] = [
     ...island(1, 'w', wood),
@@ -406,6 +441,7 @@ export function defaultOffice(): OfficeLayout {
     pins: {},
     inventory: {},
     manager: { id: MANAGER_AREA_ID, type: 'manager', span: 1 },
+    meeting: { id: MEETING_AREA_ID, type: 'meeting', span: 1 },
   };
 }
 
@@ -448,7 +484,7 @@ export function parseItem(raw: unknown): PlacedItem | null {
 }
 
 /** Valida a lista de itens de uma área: cada item cabe e nenhum se sobrepõe. null = lista inválida. */
-export function parseItems(raw: unknown, span: number): PlacedItem[] | null {
+export function parseItems(raw: unknown, span: number, needDesk = true): PlacedItem[] | null {
   if (!Array.isArray(raw) || raw.length > OFFICE_LIMITS.items) return null;
   const out: PlacedItem[] = [];
   const ids = new Set<string>();
@@ -459,7 +495,7 @@ export function parseItems(raw: unknown, span: number): PlacedItem[] | null {
     ids.add(item.id);
     out.push(item);
   }
-  if (deskCount(out) < 1) return null;
+  if (needDesk && deskCount(out) < 1) return null;
   return out;
 }
 
@@ -479,15 +515,15 @@ export function parseArea(raw: unknown): OfficeArea | null {
   return area;
 }
 
-/** A sala do Gestor gravada (nome e móveis); o que não confere volta ao padrão. */
-function parseManagerArea(raw: unknown): OfficeArea {
-  const area: OfficeArea = { id: MANAGER_AREA_ID, type: 'manager', span: 1 };
+/** Uma sala fixa gravada (Gestor ou reuniões: nome e móveis); o que não confere volta ao padrão. */
+function parseFixedArea(raw: unknown, type: 'manager' | 'meeting'): OfficeArea {
+  const area: OfficeArea = { id: type === 'manager' ? MANAGER_AREA_ID : MEETING_AREA_ID, type, span: 1 };
   if (!raw || typeof raw !== 'object') return area;
   const r = raw as Record<string, unknown>;
   const name = cleanName(r.name);
   if (name) area.name = name;
   if (r.items !== undefined) {
-    const items = parseItems(r.items, 1);
+    const items = parseItems(r.items, 1, type === 'manager');
     if (items) area.items = items;
   }
   return area;
@@ -520,7 +556,7 @@ export function parseOffice(raw: unknown): OfficeLayout {
       if (catalogItem(sku) && Number.isInteger(n) && (n as number) > 0) inventory[sku] = Math.min(n as number, OFFICE_LIMITS.inventoryEach);
     }
   }
-  return { v: 1, mode, areas: areas.length ? areas : base.areas, pins, inventory, manager: parseManagerArea(r.manager) };
+  return { v: 1, mode, areas: areas.length ? areas : base.areas, pins, inventory, manager: parseFixedArea(r.manager, 'manager'), meeting: parseFixedArea(r.meeting, 'meeting') };
 }
 
 /** Id novo (prefixo + 10 caracteres base36). */

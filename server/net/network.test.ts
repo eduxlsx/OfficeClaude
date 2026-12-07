@@ -212,7 +212,8 @@ describe('NetworkService', () => {
     expect(res.peers[0]).toMatchObject({ id: a.identity.get().id, name: 'Ana', office: 'Time Azul', online: true, sources: ['manual'] });
     expect(res.peers[0].summary).toMatchObject({ agents: { total: 1, working: 1 }, tokens: { day: 3, week: 30 }, size: { rooms: 1, floors: 1 } });
     expect(JSON.stringify(res.peers[0].summary)).not.toContain('/p/x');
-    expect(JSON.stringify(res.peers[0].summary)).not.toContain('Nome editado');
+    // o nome atual do personagem sai (decisão do usuário: os colegas veem quem é quem no ao vivo)
+    expect(res.peers[0].summary?.floors[0].agents[0].name).toBe('Nome editado');
     expect(b.networkMeta()).toEqual({ enabled: true, listening: true, online: 1, total: 1 });
     expect(b.identityMeta()).toMatchObject({ name: 'Bia', office: 'Financeiro', configured: true });
 

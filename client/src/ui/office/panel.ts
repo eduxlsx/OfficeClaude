@@ -20,6 +20,10 @@ import { ICONS } from '../icons';
 import { canEditOffice, officeOp, officeState, type OfficeState } from './api';
 import { FurnishEditor } from './furnish';
 import { levelFraction } from './progress-chip';
+import { renderBank } from './bank';
+import { sellPrice } from '../../../../shared/economy';
+import type { LoanAction, LoansResponse } from '../../../../shared/network/social';
+import type { NetworkClient } from '../../net/network';
 
 export const MODE_NAMES: Readonly<Record<OfficeMode, string>> = {
   typed: 'Por tipo',
@@ -45,6 +49,7 @@ export const CATEGORY_NAMES: Readonly<Record<CatalogCategory, string>> = {
   writing: 'Redação',
   code: 'Código',
   manager: 'Sala do Gestor',
+  meeting: 'Sala de reuniões',
 };
 
 /** Cor de cada tipo de sala (a mesma do piso no mundo, mais forte). */
@@ -55,9 +60,10 @@ export const TYPE_COLOR: Readonly<Record<AreaType, string>> = {
   writing: '#b5804f',
   general: '#4f9a6b',
   manager: '#c9a24a',
+  meeting: '#6f8fd8',
 };
 
-type Tab = 'rooms' | 'shop';
+type Tab = 'rooms' | 'shop' | 'bank';
 
 export class OfficePanel implements UiComponent {
   readonly el: HTMLElement;
@@ -73,8 +79,13 @@ export class OfficePanel implements UiComponent {
   private tab: Tab = 'rooms';
   private drawn = '';
   private busy = false;
+  private loans: LoansResponse | null = null;
+  private loansTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly ctx: UiContext) {
+  constructor(
+    private readonly ctx: UiContext,
+    private readonly net?: NetworkClient,
+  ) {
     this.editor = new FurnishEditor(ctx, () => this.render());
     ctx.root.append(this.editor.el);
     this.button = iconButton(ICONS.office, tr('Escritório: salas, móveis e loja'), () => this.toggle(), 'ui-office-btn');
@@ -96,8 +107,8 @@ export class OfficePanel implements UiComponent {
     this.msg = h('p', { class: 'ui-office__msg', role: 'status', hidden: true });
     const tabBtn = (t: Tab, label: string) =>
       h('button', { class: 'ui-office__tab', type: 'button', text: label, attrs: { role: 'tab' }, on: { click: () => this.setTab(t) } });
-    this.tabs = { rooms: tabBtn('rooms', tr('Salas')), shop: tabBtn('shop', tr('Loja')) };
-    this.bodies = { rooms: h('div', { class: 'ui-office__body' }), shop: h('div', { class: 'ui-office__body', hidden: true }) };
+    this.tabs = { rooms: tabBtn('rooms', tr('Salas')), shop: tabBtn('shop', tr('Loja')), bank: tabBtn('bank', tr('Banco')) };
+    this.bodies = { rooms: h('div', { class: 'ui-office__body' }), shop: h('div', { class: 'ui-office__body', hidden: true }), bank: h('div', { class: 'ui-office__body', hidden: true }) };
     const close = iconButton(ICONS.close, tr('Fechar painel do escritório'), () => this.hide(), 'ui-icon-btn--sm');
     this.el = h(
       'div',
@@ -108,16 +119,18 @@ export class OfficePanel implements UiComponent {
         'p',
         { class: 'ui-office__hint', text: tr('XP e moedas vêm só do trabalho real dos agentes: tarefas concluídas, pedidos respondidos, subagentes e dias seguidos de uso.') },
       ),
-      h('div', { class: 'ui-office__tabs', role: 'tablist' }, this.tabs.rooms, this.tabs.shop),
+      h('div', { class: 'ui-office__tabs', role: 'tablist' }, this.tabs.rooms, this.tabs.shop, this.tabs.bank),
       this.msg,
       this.bodies.rooms,
       this.bodies.shop,
+      this.bodies.bank,
     );
     this.el.addEventListener('toggle', () => {
       const open = this.isOpen;
       setAttr(this.button, 'aria-expanded', String(open));
       this.button.classList.toggle('is-on', open);
       this.ctx.root.classList.toggle('has-popover', open);
+      this.watchLoans();
     });
     this.setTab('rooms', false);
   }
@@ -157,7 +170,44 @@ export class OfficePanel implements UiComponent {
       setHidden(this.bodies[k], k !== t);
     }
     this.drawn = '';
+    this.watchLoans();
     if (draw) this.render();
+  }
+
+  /** Com a aba Banco aberta, os empréstimos são lidos a cada 5 s (as respostas dos colegas chegam pela rede). */
+  private watchLoans(): void {
+    const on = this.isOpen && this.tab === 'bank' && !!this.net?.loans;
+    if (on && !this.loansTimer) {
+      const load = async () => {
+        const r = (await this.net?.loans?.()) ?? null;
+        if (r) {
+          this.loans = r;
+          this.render();
+        }
+      };
+      void load();
+      this.loansTimer = setInterval(() => void load(), 5_000);
+    } else if (!on && this.loansTimer) {
+      clearInterval(this.loansTimer);
+      this.loansTimer = null;
+    }
+  }
+
+  private async loanAct(a: LoanAction, ok: string): Promise<void> {
+    if (this.busy || !this.net?.loanAction) return;
+    this.busy = true;
+    this.render();
+    try {
+      const r = await this.net.loanAction(a);
+      if (r.ok) {
+        this.loans = r.response;
+        this.say(ok);
+      } else this.say(r.error, true);
+    } finally {
+      this.busy = false;
+      this.drawn = '';
+      this.render();
+    }
   }
 
   private say(text: string, bad = false): void {
@@ -191,11 +241,15 @@ export class OfficePanel implements UiComponent {
       if (this.isOpen) this.hide();
       return;
     }
+    // empréstimo esperando uma resposta sua: bolinha no botão
+    const pending = this.ctx.store.liveSnapshot?.meta.bank?.pending ?? 0;
+    this.button.classList.toggle('has-alert', pending > 0);
+    setAttr(this.button, 'title', pending > 0 ? tr('Escritório: {0} empréstimo(s) esperando sua resposta no Banco', [pending]) : tr('Escritório: salas, móveis e loja'));
     if (!this.isOpen) return;
     const st = officeState(this.ctx);
     if (!st) return;
     const projects = (this.ctx.store.snapshot?.rooms ?? []).map((r) => `${r.id}=${r.name}`).join('|');
-    const key = JSON.stringify([this.tab, st, projects, this.busy]);
+    const key = JSON.stringify([this.tab, st, projects, this.busy, this.tab === 'bank' ? this.loans : null]);
     if (key === this.drawn) return;
     this.drawn = key;
     const p = st.progress;
@@ -204,6 +258,7 @@ export class OfficePanel implements UiComponent {
     this.bar.style.width = `${Math.round(levelFraction(p) * 100)}%`;
     this.head.title = tr('{0}/{1} XP para o nível {2}', [formatInt(p.xp), formatInt(p.nextXp), p.level + 1]);
     if (this.tab === 'rooms') this.renderRooms(st);
+    else if (this.tab === 'bank') renderBank(this.bodies.bank, { progress: p, loans: this.loans, busy: this.busy, act: (a, ok) => void this.loanAct(a, ok), now: Date.now() });
     else this.renderShop(st);
   }
 
@@ -236,6 +291,8 @@ export class OfficePanel implements UiComponent {
 
     // sala do Gestor (fixa: só nome, mobília e voltar ao padrão)
     if (office.manager) body.append(h('h3', { class: 'ui-office__h', text: tr('Sala do Gestor') }), h('ul', { class: 'ui-office__areas' }, this.managerRow(office.manager)));
+    // sala de reuniões chique (fixa como a do Gestor)
+    if (office.meeting) body.append(h('h3', { class: 'ui-office__h', text: tr('Sala de reuniões') }), h('ul', { class: 'ui-office__areas' }, this.managerRow(office.meeting)));
 
     // áreas
     const lots = Math.min(maxAreas(lvl), 12);
@@ -306,7 +363,7 @@ export class OfficePanel implements UiComponent {
     const actions = h(
       'div',
       { class: 'ui-office__actions' },
-      btn(tr('Mobiliar'), tr('Pôr, mover e guardar os móveis da sala do Gestor'), () => {
+      btn(tr('Mobiliar'), a.type === 'meeting' ? tr('Pôr, mover e guardar os móveis da sala de reuniões') : tr('Pôr, mover e guardar os móveis da sala do Gestor'), () => {
         this.hide();
         this.editor.open(a.id);
       }),
@@ -316,7 +373,7 @@ export class OfficePanel implements UiComponent {
     return h(
       'li',
       { class: 'ui-office__area' },
-      h('span', { class: 'ui-office__swatch', style: `background:${TYPE_COLOR.manager}`, attrs: { 'aria-hidden': 'true' } }),
+      h('span', { class: 'ui-office__swatch', style: `background:${TYPE_COLOR[a.type]}`, attrs: { 'aria-hidden': 'true' } }),
       h('div', { class: 'ui-office__area-main' }, h('div', { class: 'ui-office__area-top' }, name), actions),
     );
   }
@@ -413,12 +470,25 @@ export class OfficePanel implements UiComponent {
           on: { click: () => void this.run({ op: 'buy', sku: c.sku }, tr('{0} no inventário.', [tr(c.name)])) },
         }) as HTMLButtonElement;
         buy.disabled = locked || progress.coins < c.price || this.busy;
+        if (progress.coins < 0) buy.title = tr('saldo negativo: venda móveis ou peça um empréstimo antes de comprar');
+        // vender o que está guardado no inventário devolve metade do preço
+        const sell = have
+          ? (h('button', {
+              class: 'ui-btn ui-btn--sm',
+              type: 'button',
+              text: tr('Vender +{0}', [sellPrice(c.price)]),
+              title: tr('Vender um do inventário por {0} moedas', [sellPrice(c.price)]),
+              on: { click: () => void this.run({ op: 'sell', sku: c.sku }, tr('Vendido: +{0} moedas.', [sellPrice(c.price)])) },
+            }) as HTMLButtonElement)
+          : null;
+        if (sell) sell.disabled = this.busy;
         ul.append(
           h(
             'li',
             { class: 'ui-office__item' + (locked ? ' is-locked' : '') },
             h('span', { class: 'ui-office__item-name', text: tr(c.name) }),
             h('span', { class: 'ui-office__item-have', text: have ? tr('{0} no inventário', [have]) : '' }),
+            sell,
             buy,
           ),
         );

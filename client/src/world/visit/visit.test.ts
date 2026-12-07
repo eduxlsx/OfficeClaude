@@ -34,7 +34,7 @@ describe('model', () => {
       ['Projeto Aurora', 2],
     ]);
     expect(p.empty).toBeNull();
-    expect(p.rooms[0].agents[0]).toEqual({ id: 'peer:a_1f2e3d4c', name: 'Marina', role: 'Agente principal', tool: 'Claude Code', status: 'working', statusText: 'trabalhando' });
+    expect(p.rooms[0].agents[0]).toEqual({ id: 'peer:a_1f2e3d4c', name: 'Marina', role: 'Agente principal', tool: 'Claude Code', status: 'working', statusText: 'trabalhando', traits: [], mood: '' });
     const off = visitPanel(peer({ online: false }));
     expect(off.rooms.every((r) => r.agents.length === 0)).toBe(true);
     expect(off.empty).toMatch(/offline/);
@@ -107,5 +107,16 @@ describe('teclado', () => {
     expect(moveKeyOf({ key: 'ц', code: 'KeyW' })).toBe('w');
     expect(moveKeyOf({ key: 'ArrowLeft' })).toBe('ArrowLeft');
     expect(moveKeyOf({ key: 'e' })).toBeNull();
+  });
+});
+
+describe('ao vivo na visita', () => {
+  it('a linha do agente mostra o que ele faz agora, a função, a personalidade e o humor (sem o conteúdo)', async () => {
+    const { agentRow } = await import('./model');
+    const row = agentRow({ id: 'a_1f2e3d4c', kind: 'main', provider: 'claude', status: 'working', look: 'f', name: 'Marina', parts: {}, act: 'recording', role: 'video', traits: ['cafeina', 'nao-existe' as never], mood: 33 });
+    expect(row.statusText).toBe('Gravando vídeo');
+    expect(row.role).toBe('Agente principal · Vídeo');
+    expect(row.traits.map((t) => t.id)).toEqual(['cafeina']);
+    expect(row.mood).toBe('😫 33');
   });
 });

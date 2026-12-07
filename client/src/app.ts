@@ -93,6 +93,7 @@ function peerVisitHost(o: { world: WorldApi; worldCanvas: HTMLCanvasElement; uiR
         after: o.worldCanvas,
         peer,
         loadPeer: () => loadPeer(peerId),
+        ping: (op, floor) => void o.net.visit?.({ peer: peerId, op, ...(floor ? { floor } : {}) }),
         me: me(),
         options: () => o.world.getOptions(),
         exit: () => host.close(),

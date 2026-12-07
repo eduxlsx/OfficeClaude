@@ -128,6 +128,16 @@ Mudança no contrato: só o dev A edita `shared/network/*`, e só de forma aditi
     `MESH_CODE_PREFIX`.
   - `NET_LOCAL_ROUTES.mesh = '/api/net/mesh'`: GET -> `MeshStatus` (com o código); POST `MeshAction`
     (`create` | `join` + `code` | `rotate` | `leave`) -> `MeshStatus` (400 código inválido, 409 malha desligada).
+- Ao vivo, visitas e empréstimos, aditivo:
+  - `NetAgent` ganhou `act?` (`NetAct`, `shared/network/live.ts`), `role?` (`WorkType`), `traits?` (até 4 `TraitId`) e
+    `mood?` (inteiro 0..100); `name` passa a ser o nome atual do personagem (editado ou não). `parseAgent` recusa valores
+    fora disso.
+  - `shared/network/social.ts`: `SOCIAL_LOCAL_ROUTES` (`/api/net/visit`: POST `{peer, op, floor?}` -> 204;
+    `/api/net/loans`: GET -> `LoansResponse`, POST `LoanAction`), `VISIT_HEADER` (`x-officeclaude-visit: id;op;andar`
+    na consulta da rede local, conferido pelo IP do par), `GuestInfo`, `LoanView`, `LoanMessage`.
+  - Malha: mensagem `dm` (`SignedDirect`: id, pub, to, seq, kind `visit` | `loan`, body JSON até 4096 bytes, assinatura
+    ed25519 sobre `oc-mesh-dm|...`), só de quem tem a chave fixada, com janela de tempo e vistos por `id:seq`; vai
+    direto ao destino se houver conexão, senão por inundação com TTL.
 
 ### Rede online (`server/mesh/`)
 - Porta TCP 4852, só escutando enquanto a máquina está numa rede. Código de convite `OC1-` + base32(versão, segredo de

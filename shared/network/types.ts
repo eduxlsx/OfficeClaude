@@ -7,10 +7,14 @@
 // manual OFFICECLAUDE_PEERS. Cada instância guarda o último resumo de cada par no próprio cache (<dataDir>/peers.json).
 //
 // Dados REAIS desta máquina, nunca inventados nem inflados. NUNCA saem pela rede: caminhos, nomes de pasta/sala,
-// títulos de sessão, prompts, atividades, tarefas, e-mails, organização, configDir, ids locais de agente/sala
-// (contêm pid, sessionId ou caminho) e nomes de personagem editados pelo usuário.
+// títulos de sessão, prompts, o conteúdo das atividades (só o verbo sai: digitando, gravando...), tarefas, e-mails,
+// organização, configDir e ids locais de agente/sala (contêm pid, sessionId ou caminho). O nome do personagem sai como
+// está agora (o sorteado ou o editado), por decisão do usuário.
 
 import type { AppearanceParts } from '../appearance';
+import type { WorkType } from '../worktype';
+import type { TraitId } from '../world/traits';
+import type { NetAct } from './live';
 
 /** Versão do protocolo da rede (anúncio UDP e resumo). Sobe só com mudança incompatível. */
 export const NET_PROTOCOL_VERSION = 1 as const;
@@ -113,10 +117,21 @@ export interface NetAgent {
   provider: NetProvider;
   status: NetAgentStatus;
   look: 'f' | 'm';
-  /** pickName(id opaco) de shared/names.ts: nunca o nome editado. */
+  /**
+   * Nome atual do personagem (o sorteado ou o que o usuário deu: decisão do usuário, para os colegas reconhecerem quem é
+   * quem no ao vivo). Nome fora do formato vira pickName(id opaco).
+   */
   name: string;
   /** Aparência achatada (shared/world/appearance-flat.ts), sem a semente. */
   parts: AppearanceParts;
+  /** O que está fazendo agora, só o verbo (shared/network/live.ts): nunca em quê. Ausente em versões antigas. */
+  act?: NetAct;
+  /** Função: o tipo de trabalho do momento (código, vídeo, design, redação), se a atividade diz. */
+  role?: WorkType;
+  /** Personalidade: os ids dos traços (shared/world/traits.ts), 2 ou 3. */
+  traits?: TraitId[];
+  /** Humor 0..100 (inteiro). */
+  mood?: number;
 }
 
 /** Um andar = uma sala com agentes, na ordem do escritório. */

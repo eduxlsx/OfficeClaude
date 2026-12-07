@@ -7,6 +7,9 @@ import type { NetAgent, NetFloor, NetPeer } from '../../../../shared/network/typ
 import { floorLabel } from '../../../../shared/world/floor-labels';
 import { PEER_TOOL_ACCOUNTS, peerId } from '../../../../shared/world/office-from-peer';
 import { relativeTime } from '../../ui/format';
+import { isNetAct, isWorkType, netActLabel, workTypeLabel } from '../../../../shared/network/live';
+import { MOOD_EMOJI, moodLevel } from '../../../../shared/economy';
+import { TRAITS, TRAIT_IDS, type Trait, type TraitId } from '../../../../shared/world/traits';
 import type { VisitLight } from '../sim/sim';
 
 /** As luzes: acesas com o par online; apagadas (salas vazias) com ele offline. */
@@ -66,7 +69,12 @@ export interface VisitAgentRow {
   role: string;
   tool: string;
   status: VisitStatus;
+  /** O que está fazendo agora (o verbo do ao vivo) ou o status. */
   statusText: string;
+  /** Personalidade (traços reais do colega). */
+  traits: Trait[];
+  /** Humor: emoji e número, ou ''. */
+  mood: string;
 }
 
 export interface VisitRoomRow {
@@ -99,13 +107,18 @@ export function statusText(s: VisitStatus): string {
 export function agentRow(a: NetAgent): VisitAgentRow {
   const status: VisitStatus = STATUS.includes(a.status) ? a.status : 'idle';
   const tool = PEER_TOOL_ACCOUNTS[a.provider] ?? PEER_TOOL_ACCOUNTS.claude;
+  const base = a.kind === 'sub' ? tr('Subagente') : tr('Agente principal');
+  const traits = Array.isArray(a.traits) ? a.traits.filter((t): t is TraitId => (TRAIT_IDS as readonly string[]).includes(t)).map((t) => TRAITS[t]) : [];
+  const mood = typeof a.mood === 'number' && Number.isFinite(a.mood) ? `${MOOD_EMOJI[moodLevel(a.mood)]} ${Math.round(a.mood)}` : '';
   return {
     id: peerId(a.id),
     name: typeof a.name === 'string' && a.name ? a.name : tr('Agente'),
-    role: a.kind === 'sub' ? tr('Subagente') : tr('Agente principal'),
+    role: isWorkType(a.role) ? `${base} · ${workTypeLabel(a.role)}` : base,
     tool: tool.name,
     status,
-    statusText: statusText(status),
+    statusText: isNetAct(a.act) && status === 'working' ? netActLabel(a.act) : statusText(status),
+    traits,
+    mood,
   };
 }
 

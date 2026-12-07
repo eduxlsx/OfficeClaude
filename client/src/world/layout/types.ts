@@ -80,6 +80,7 @@ export type SpotKind =
   | 'stand' // ponto em pé dentro da sala (trabalho sem mesa)
   | 'switch' // interruptor de luz
   | 'whiteboard'
+  | 'bell' // sino de comemoração (toda sala tem um, ao lado do quadro)
   | 'coffee'
   | 'water'
   | 'snack'

@@ -19,7 +19,7 @@ function agent(id: string, extra: Partial<AgentInfo> = {}): AgentInfo {
     id,
     kind: 'main',
     roomId: '/p/loja',
-    name: `${CANARY} Nome Editado`,
+    name: 'Nome Editado',
     look: 'f',
     role: 'Agente principal',
     title: `${CANARY} título da sessão`,
@@ -85,7 +85,8 @@ const ALLOWED = new Set([
   'accounts[].fiveHourResetsAt', 'accounts[].sevenDay', 'accounts[].sevenDayResetsAt', 'accounts[].status',
   'floors', 'floors[].id', 'floors[].label', 'floors[].agents', 'floors[].agents[].id', 'floors[].agents[].kind',
   'floors[].agents[].parentId', 'floors[].agents[].provider', 'floors[].agents[].status', 'floors[].agents[].look',
-  'floors[].agents[].name', 'floors[].agents[].parts', 'level',
+  'floors[].agents[].name', 'floors[].agents[].parts', 'floors[].agents[].act', 'floors[].agents[].role',
+  'floors[].agents[].traits', 'floors[].agents[].mood', 'level',
 ]);
 
 const full = (): Pick<OfficeSnapshot, 'rooms' | 'agents' | 'accounts'> => ({
@@ -112,7 +113,7 @@ describe('projectNetSummary', () => {
     for (const f of s.floors) for (const a of f.agents) for (const k of Object.keys(a.parts)) expect(['skin', 'hair', 'hairStyle', 'eyes', 'top', 'topAccent', 'topStyle', 'bottom', 'bottomStyle', 'shoes', 'accessory', 'accessoryColor', 'facialHair']).toContain(k);
   });
 
-  it('canário: caminho, nome de sala, e-mail, organização, título, tarefa, atividade, conta, sessão e nome editado nunca saem', () => {
+  it('canário: caminho, nome de sala, e-mail, organização, título, tarefa, conteúdo da atividade, conta e sessão nunca saem', () => {
     const json = JSON.stringify(project(full()));
     expect(json).not.toContain(CANARY);
     expect(json).not.toContain('/p/');
@@ -146,9 +147,24 @@ describe('projectNetSummary', () => {
     const main = all.find((a) => a.status === 'working')!;
     expect(sub.parentId).toBe(main.id);
     expect(all.find((a) => a.provider === 'codex')?.parts.hair).toBe('#112233');
-    // Nomes do pool, do mesmo look, sem repetir.
+    // Nome atual (editado ou não, decisão do usuário), sem repetir no resumo: o repetido cai para o pool.
     expect(new Set(all.map((a) => a.name)).size).toBe(all.length);
-    expect(all.every((a) => !a.name.includes('Editado'))).toBe(true);
+    expect(all.filter((a) => a.name === 'Nome Editado')).toHaveLength(1);
+  });
+
+  it('ao vivo: só o verbo, o tipo de trabalho, os traços e o humor; nunca o conteúdo da atividade', () => {
+    const live = agent('claude:live', {
+      activity: { id: 'x', kind: 'run', icon: '', text: `${CANARY} Rodando ffmpeg`, detail: `ffmpeg -i /home/${CANARY}/v.mp4 out.mp4`, tool: 'Bash', at: T0 },
+      mood: 41.6,
+    });
+    const s = project({ ...full(), agents: [live] });
+    const a = s.floors[0].agents[0];
+    expect(a.act).toBe('recording');
+    expect(a.role).toBe('video');
+    expect(a.mood).toBe(42);
+    expect(a.traits!.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(s)).not.toContain(CANARY);
+    expect(JSON.stringify(s)).not.toContain('ffmpeg');
   });
 
   it('ids estáveis entre resumos enquanto o agente existe; quem sumiu volta com id novo', () => {

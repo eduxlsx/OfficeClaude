@@ -6,6 +6,8 @@
 //                                    ele conhece.
 //   cards  {t, members}               fofoca periódica dos cartões.
 //   env    {t, env, ttl}              envelope assinado (resumo ou bye) de um membro, repassado com TTL.
+//   dm     {t, dm, ttl}               mensagem direta assinada de um membro para outro (visita, empréstimo), entregue
+//                                    ao destino pelo vizinho direto ou repassada com TTL como os envelopes.
 //   bye    {t}                        quem fala vai fechar esta conexão.
 //
 // Cartão (MemberCard): id do escritório, chave pública ed25519, endpoints "ip:porta" onde ele aceita conexões, se
@@ -13,7 +15,7 @@
 // Envelope (SignedEnvelope): id, seq (ms da assinatura, sempre crescente), tipo e o resumo como texto JSON, assinado
 // pelo dono. O resumo dentro passa pelo MESMO parseNetSummary da rede local (server/net/validate.ts).
 import { isIdentityId } from '../../shared/network/identity';
-import { MESH_LIMITS } from '../../shared/network/mesh';
+import { MESH_DIRECT_KINDS, MESH_LIMITS, type MeshDirectKind } from '../../shared/network/mesh';
 import type { NetOfficeSummary } from '../../shared/network/types';
 import { parseNetSummary } from '../net/validate';
 import { PUB_RE, SIG_RE, signText, verifyText, type SigningKey } from './crypto';
@@ -38,10 +40,22 @@ export interface SignedEnvelope {
   sig: string;
 }
 
+/** Mensagem direta: de quem (`id`, chave `pub`), para quem (`to`), seq (ms), tipo e o corpo como texto JSON. */
+export interface SignedDirect {
+  id: string;
+  pub: string;
+  to: string;
+  seq: number;
+  kind: MeshDirectKind;
+  body: string;
+  sig: string;
+}
+
 export type MeshMessage =
   | { t: 'hello'; card: MemberCard; auth: string; members: MemberCard[] }
   | { t: 'cards'; members: MemberCard[] }
   | { t: 'env'; env: SignedEnvelope; ttl: number }
+  | { t: 'dm'; dm: SignedDirect; ttl: number }
   | { t: 'bye' };
 
 /** Envelope mais velho que isto (ou mais de FUTURE_MS no futuro) é recusado: segura replay de resumo antigo. */
@@ -56,6 +70,7 @@ const isMs = (v: unknown): v is number => typeof v === 'number' && Number.isSafe
 
 export const cardText = (c: Omit<MemberCard, 'sig'>) => `oc-mesh-card|${c.id}|${c.pub}|${c.endpoints.join(',')}|${c.reachable ? 1 : 0}|${c.at}`;
 export const envelopeText = (e: Omit<SignedEnvelope, 'sig'>) => `oc-mesh-env|${e.id}|${e.pub}|${e.seq}|${e.kind}|${e.payload ?? ''}`;
+export const directText = (d: Omit<SignedDirect, 'sig'>) => `oc-mesh-dm|${d.id}|${d.pub}|${d.to}|${d.seq}|${d.kind}|${d.body}`;
 export const handshakeText = (transcript: Buffer) => `oc-mesh-hs|${transcript.toString('hex')}`;
 
 export function signCard(key: SigningKey, c: Omit<MemberCard, 'sig' | 'pub'>): MemberCard {
@@ -66,6 +81,41 @@ export function signCard(key: SigningKey, c: Omit<MemberCard, 'sig' | 'pub'>): M
 export function signEnvelope(key: SigningKey, e: Omit<SignedEnvelope, 'sig' | 'pub'>): SignedEnvelope {
   const body = { ...e, pub: key.pub };
   return { ...body, sig: signText(key, envelopeText(body)) };
+}
+
+export function signDirect(key: SigningKey, d: Omit<SignedDirect, 'sig' | 'pub'>): SignedDirect {
+  const body = { ...d, pub: key.pub };
+  return { ...body, sig: signText(key, directText(body)) };
+}
+
+/** Mensagem direta no formato (a assinatura é conferida em checkDirect). */
+export function parseDirect(raw: unknown): SignedDirect | null {
+  const r = rec(raw);
+  if (!r || !isIdentityId(r.id) || !isIdentityId(r.to) || typeof r.pub !== 'string' || !PUB_RE.test(r.pub) || typeof r.sig !== 'string' || !SIG_RE.test(r.sig) || !isMs(r.seq)) return null;
+  if (!(MESH_DIRECT_KINDS as readonly unknown[]).includes(r.kind) || typeof r.body !== 'string' || r.body.length > MESH_LIMITS.directBytes) return null;
+  return { id: r.id, pub: r.pub, to: r.to, seq: r.seq, kind: r.kind as MeshDirectKind, body: r.body, sig: r.sig };
+}
+
+export type DirectCheck = { ok: true; body: unknown } | { ok: false; reason: 'self' | 'pin' | 'sig' | 'stale' | 'future' | 'seen' | 'invalid' };
+
+/**
+ * Confere uma mensagem direta: não é desta máquina; a chave é a fixada para o id (só de membro já conhecido: quem nunca
+ * se apresentou não manda mensagem direta); a assinatura confere; dentro da janela de tempo e ainda não vista (anti-
+ * replay); o corpo é JSON.
+ */
+export function checkDirect(d: SignedDirect, ctx: { selfId: string; pinned: (id: string) => string | undefined; seen: (key: string) => boolean; now: number }): DirectCheck {
+  if (d.id === ctx.selfId) return { ok: false, reason: 'self' };
+  const pin = ctx.pinned(d.id);
+  if (pin === undefined || pin !== d.pub) return { ok: false, reason: 'pin' };
+  if (!verifyText(d.pub, directText(d), d.sig)) return { ok: false, reason: 'sig' };
+  if (d.seq < ctx.now - ENVELOPE_MAX_AGE_MS) return { ok: false, reason: 'stale' };
+  if (d.seq > ctx.now + ENVELOPE_FUTURE_MS) return { ok: false, reason: 'future' };
+  if (ctx.seen(`${d.id}:${d.seq}`)) return { ok: false, reason: 'seen' };
+  try {
+    return { ok: true, body: JSON.parse(d.body) };
+  } catch {
+    return { ok: false, reason: 'invalid' };
+  }
 }
 
 /** Cartão no formato e com assinatura válida; null caso contrário. */
@@ -117,6 +167,12 @@ export function parseMessage(raw: unknown): MeshMessage | null {
       const ttl = r.ttl;
       if (!env || typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > MESH_LIMITS.ttl) return null;
       return { t: 'env', env, ttl };
+    }
+    case 'dm': {
+      const dm = parseDirect(r.dm);
+      const ttl = r.ttl;
+      if (!dm || typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > MESH_LIMITS.ttl) return null;
+      return { t: 'dm', dm, ttl };
     }
     case 'bye':
       return { t: 'bye' };

@@ -15,7 +15,7 @@ import { canUseManager, managerMeta, managerOp, type MailBox } from './api';
 import { ManagerProfileForm } from './profile-form';
 
 type Tab = 'demand' | 'mail' | 'profile';
-type Filter = 'all' | 'pending' | 'unread' | 'archived';
+type Filter = 'all' | 'done' | 'pending' | 'unread' | 'archived';
 
 const STATE_NAMES: Readonly<Record<MailState, string>> = {
   pending: 'Pendente no setor',
@@ -26,7 +26,16 @@ const STATE_NAMES: Readonly<Record<MailState, string>> = {
 
 /** E-mail formatado no idioma da página. */
 export function mailView(m: Mail, managerName: string, officeName: string) {
-  return formatEmail({ sector: m.sector, text: m.text, at: m.at, toName: m.toName, managerName, officeName, locale: intlLocale() });
+  return formatEmail({
+    sector: m.sector,
+    text: m.text,
+    at: m.at,
+    toName: m.toName,
+    managerName,
+    officeName,
+    locale: intlLocale(),
+    ...(m.source === 'done' ? { source: 'done' as const, tasks: m.tasks, minutes: m.minutes } : {}),
+  });
 }
 
 export class ManagerPanel implements UiComponent {
@@ -276,6 +285,8 @@ export class ManagerPanel implements UiComponent {
   private visible(m: Mail): boolean {
     if (this.sectorFilter && m.sector !== this.sectorFilter) return false;
     switch (this.filter) {
+      case 'done':
+        return m.source === 'done' && m.state !== 'archived';
       case 'pending':
         return m.state === 'pending';
       case 'unread':
@@ -292,8 +303,9 @@ export class ManagerPanel implements UiComponent {
     const id = this.ctx.store.liveSnapshot?.meta.identity;
     const filter = h('select', { class: 'ui-office__select', attrs: { 'aria-label': tr('Mostrar') } }) as HTMLSelectElement;
     for (const [v, label] of [
-      ['all', tr('Caixa de saída')],
+      ['all', tr('Todos')],
       ['unread', tr('Não lidos')],
+      ['done', tr('Demandas concluídas')],
       ['pending', tr('Pendentes no setor')],
       ['archived', tr('Arquivados')],
     ] as const)
@@ -328,7 +340,7 @@ export class ManagerPanel implements UiComponent {
       { class: 'ui-manager__mail-head', type: 'button', attrs: { 'aria-expanded': String(open) }, on: { click: () => this.toggleMail(m) } },
       h('span', { class: `ui-manager__dot is-${m.state}`, attrs: { 'aria-hidden': 'true' } }),
       h('span', { class: 'ui-manager__subject', text: e.subject }),
-      h('span', { class: 'ui-manager__meta', text: `${m.toName ?? tr('Setor de {0}', [sectorName(m.sector)])} · ${e.date}` }),
+      h('span', { class: 'ui-manager__meta', text: `${m.source === 'done' ? `✅ ${tr('De {0}', [m.toName ?? tr('agente')])}` : (m.toName ?? tr('Setor de {0}', [sectorName(m.sector)]))} · ${e.date}` }),
     );
     const li = h('li', { class: 'ui-manager__mail' + (m.state === 'delivered' || m.state === 'pending' ? ' is-new' : '') }, head);
     if (open) {
@@ -340,7 +352,7 @@ export class ManagerPanel implements UiComponent {
           h('div', { class: 'ui-manager__hdr', text: tr('De: {0}', [e.from]) }),
           h('div', { class: 'ui-manager__hdr', text: tr('Para: {0}', [e.to]) }),
           h('div', { class: 'ui-manager__hdr', text: tr('Assunto: {0}', [e.subject]) }),
-          h('div', { class: 'ui-manager__hdr', text: `${tr(STATE_NAMES[m.state])} · ${m.source === 'prompt' ? tr('pedido feito ao agente') : tr('nova demanda')}` }),
+          h('div', { class: 'ui-manager__hdr', text: `${tr(STATE_NAMES[m.state])} · ${m.source === 'done' ? tr('demanda concluída pelo agente') : m.source === 'prompt' ? tr('pedido feito ao agente') : tr('nova demanda')}` }),
           h('pre', { class: 'ui-manager__body', text: e.body.join('\n') }),
           h(
             'div',

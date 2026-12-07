@@ -29,6 +29,12 @@ export class NetIds implements NetIdSource {
     return this.take(this.agents, this.seenAgents, agentId, 'a_', 4);
   }
 
+  /** A sala local de um id opaco de andar publicado (a visita diz em qual andar está). */
+  roomOf(floorId: string): string | undefined {
+    for (const [room, id] of this.floors) if (id === floorId) return room;
+    return undefined;
+  }
+
   /** Esquece o que não foi pedido desde a última chamada (chamar depois de cada resumo). */
   sweep(): void {
     for (const k of this.floors.keys()) if (!this.seenFloors.has(k)) this.floors.delete(k);

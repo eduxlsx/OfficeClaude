@@ -1,19 +1,25 @@
 // O resumo que esta máquina publica na porta de rede (GET /api/net/office): projeção PURA, campo a campo (whitelist),
 // do OfficeSnapshot. Dados reais desta máquina, nada inventado nem inflado. NUNCA saem: caminhos, nomes de pasta/sala,
-// títulos de sessão, prompts, atividades, tarefas, e-mails, organização, configDir, ids locais de sala/agente/conta e
-// nomes de personagem editados. Os testes (summary.test.ts) conferem a lista exata de chaves e um canário.
+// títulos de sessão, prompts, o conteúdo das atividades, tarefas, e-mails, organização, configDir e ids locais de
+// sala/agente/conta. Os testes (summary.test.ts) conferem a lista exata de chaves e um canário.
 //
 // - Salas e agentes do modo demonstração ("demo:") ficam de fora; só agentes main/sub com status working, waiting,
 //   idle ou shell (shell sai como idle). done/offline não contam.
 // - Um andar = uma sala com agentes; os ids são opacos (ids.ts) e o rótulo é um nome fictício de
 //   shared/world/floor-names.ts (sorteado pelo id opaco, sem repetir no resumo).
-// - Nome do personagem: pickName(id opaco) do mesmo look; aparência achatada (shared/world/appearance-flat.ts), que
-//   já aplica as peças escolhidas pelo usuário, sem levar a semente.
+// - Nome do personagem: o atual (sorteado ou editado, decisão do usuário); aparência achatada
+//   (shared/world/appearance-flat.ts), que já aplica as peças escolhidas pelo usuário, sem levar a semente.
+// - Ao vivo: só o verbo do que está fazendo (digitando, gravando...), o tipo de trabalho, os traços e o humor; nunca
+//   o texto, o arquivo nem o comando da atividade.
 // - Contas: só rótulo opaco ("c1"...), ferramenta, sigla, plano e o uso de 5h/semanal.
 // - Limites de NET_LIMITS (andares, agentes por andar, agentes no total, contas e bytes do JSON).
 import type { AppearanceParts } from '../../shared/appearance';
 import { hash32 } from '../../shared/hash';
+import { parseCharacterName } from '../../shared/appearance';
 import { NAME_POOL, pickName } from '../../shared/names';
+import { netActOf } from '../../shared/network/live';
+import { workTypeOf } from '../../shared/worktype';
+import { traitsFor } from '../../shared/world/persona-traits';
 import { NET_APP, NET_LEVEL, NET_LIMITS, NET_PROTOCOL_VERSION } from '../../shared/network/types';
 import type { NetAccountUsage, NetAgent, NetAgentCounts, NetAgentStatus, NetFloor, NetOfficeSummary, NetPing, NetProvider } from '../../shared/network/types';
 import { isDemoId } from '../../shared/timeline';
@@ -143,13 +149,17 @@ function floorLabels(ids: readonly string[]): Map<string, string> {
   return out;
 }
 
-/** Nome de cada agente pelo id opaco: pickName do mesmo look, sem repetir no resumo. */
+/**
+ * Nome de cada agente: o nome atual (sorteado ou editado, decisão do usuário); fora do formato ou repetido no resumo,
+ * pickName(id opaco) do mesmo look.
+ */
 function assignNames(cands: readonly Candidate[]): Map<string, string> {
   const names = new Map<string, string>();
   const used = new Set<string>();
   for (const c of cands) {
     const look = c.a.look === 'f' ? 'f' : 'm';
-    const name = pickName(c.id, new Set([...used, ...OTHER_LOOK[look]])).name;
+    const current = parseCharacterName(c.a.name);
+    const name = current && !used.has(current) ? current : pickName(c.id, new Set([...used, ...OTHER_LOOK[look]])).name;
     names.set(c.id, name);
     used.add(name);
   }
@@ -254,6 +264,8 @@ function toNetAgent(c: Candidate, opaqueOf: ReadonlyMap<string, string>, name: s
   const parent = a.kind === 'sub' && a.parentId ? opaqueOf.get(a.parentId) : undefined;
   const look = a.look === 'f' ? 'f' : 'm';
   const parts: AppearanceParts = flattenAppearance(a.seed, a.parts, look);
+  // função: o tipo de trabalho da atividade atual ou da mais recente que diz algo (só o tipo, nunca o conteúdo)
+  const role = (a.activity && workTypeOf(a.activity)) || [...(a.recent ?? [])].reverse().map((x) => workTypeOf(x)).find(Boolean);
   return {
     id: c.id,
     kind: a.kind,
@@ -263,6 +275,10 @@ function toNetAgent(c: Candidate, opaqueOf: ReadonlyMap<string, string>, name: s
     look,
     name,
     parts,
+    act: netActOf(a.status, a.activity),
+    ...(role ? { role } : {}),
+    traits: traitsFor(a.seed),
+    ...(typeof a.mood === 'number' && Number.isFinite(a.mood) ? { mood: Math.round(Math.min(100, Math.max(0, a.mood))) } : {}),
   };
 }
 

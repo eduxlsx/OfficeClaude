@@ -64,9 +64,9 @@ export function creditFor(now: DayWork, done: DayWork | undefined, streak: numbe
 // ------------------------------------------------------------------------------------------------ desbloqueios
 
 /** Nível que libera cada tipo de sala. */
-export const AREA_TYPE_LEVEL: Readonly<Record<AreaType, number>> = { code: 1, general: 1, writing: 2, design: 3, video: 5, manager: 1 };
+export const AREA_TYPE_LEVEL: Readonly<Record<AreaType, number>> = { code: 1, general: 1, writing: 2, design: 3, video: 5, manager: 1, meeting: 1 };
 /** Preço de abrir uma sala nova de cada tipo. */
-export const AREA_TYPE_PRICE: Readonly<Record<AreaType, number>> = { code: 120, general: 100, writing: 150, design: 200, video: 300, manager: 0 };
+export const AREA_TYPE_PRICE: Readonly<Record<AreaType, number>> = { code: 120, general: 100, writing: 150, design: 200, video: 300, manager: 0, meeting: 0 };
 /** Nível que libera cada modo do escritório. */
 export const MODE_LEVEL: Readonly<Record<OfficeMode, number>> = { typed: 1, project: 1, open: 4 };
 /** Quantas salas o escritório pode ter em cada nível (lotes do prédio). */
@@ -92,7 +92,7 @@ export interface Unlock {
 
 export function unlocksAt(level: number): Unlock[] {
   const out: Unlock[] = [];
-  const names: Record<AreaType, string> = { code: 'sala de código', video: 'sala de vídeo', design: 'sala de design', writing: 'sala de redação', general: 'sala geral', manager: 'sala do Gestor' };
+  const names: Record<AreaType, string> = { code: 'sala de código', video: 'sala de vídeo', design: 'sala de design', writing: 'sala de redação', general: 'sala geral', manager: 'sala do Gestor', meeting: 'sala de reuniões' };
   for (const [t, l] of Object.entries(AREA_TYPE_LEVEL) as Array<[AreaType, number]>) if (l === level && l > 1) out.push({ level, what: names[t] });
   if (MODE_LEVEL.open === level) out.push({ level, what: 'modo todos juntos' });
   if (EXPAND_LEVEL === level) out.push({ level, what: 'sala dupla' });
@@ -105,6 +105,8 @@ export function unlocksAt(level: number): Unlock[] {
 export function itemLevel(sku: string): number {
   return catalogItem(sku)?.level ?? Infinity;
 }
+
+import type { BillKind, LedgerEntry } from './economy';
 
 // ------------------------------------------------------------------------------------------------ estado
 
@@ -121,16 +123,25 @@ export interface ProgressInfo {
   spent: number;
   /** Dias seguidos com uso (até hoje). */
   streak: number;
+  /** Saldo negativo: a loja trava até sair do vermelho (vender móveis ou pedir empréstimo). */
+  debt?: boolean;
+  /** Últimos lançamentos do extrato (contas, vendas, empréstimos, bônus), mais novos no fim. */
+  ledger?: LedgerEntry[];
+  /** Contas agora: custo por hora de cada uma, quanto já correu da hora atual (0..1) e o acumulado. */
+  bills?: { perHour: Record<BillKind, number>; hour: number; pending: number };
+  /** Fator das moedas pelo humor médio da equipe agora (1 = cheio). */
+  moodFactor?: number;
 }
 
-export function progressInfo(xp: number, earned: number, spent: number, streak: number): ProgressInfo {
+/** coins = ganho - gasto + net (net: entradas - saídas do extrato). Pode ficar negativo. */
+export function progressInfo(xp: number, earned: number, spent: number, streak: number, net = 0): ProgressInfo {
   const level = levelForXp(xp);
   return {
     level,
     xp,
     levelXp: xpForLevel(level),
     nextXp: level >= MAX_LEVEL ? xpForLevel(level) : xpForLevel(level + 1),
-    coins: Math.max(0, earned - spent),
+    coins: earned - spent + net,
     earned,
     spent,
     streak,

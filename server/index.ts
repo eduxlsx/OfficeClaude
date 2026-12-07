@@ -11,6 +11,9 @@ import { codexAppServerOffReason, isTruthy, loadConfig, messagesOffReason, termi
 import { createApiHandler, readJson, sendJson } from './http/app';
 import { createOfficeRoutes, OfficeService } from './office/service';
 import { createManagerRoutes, ManagerService } from './manager/service';
+import { MoodService } from './economy/mood';
+import { LoanService } from './economy/loans';
+import { BONUS, CELEBRATE_MS, MOOD_EVENTS, PARTY_COST } from '../shared/economy';
 import { createRequestGuard, isLoopbackHost } from './http/guard';
 import { createRemoteGate, isRemoteRequest, loadSecret, RemoteSessions, startRemoteListener, type RemoteListener } from './http/remote';
 import { Hub } from './http/sse';
@@ -100,6 +103,7 @@ const network = new NetworkService({
   snapshot: () => netLate.snapshot?.() ?? { rooms: [], agents: [], accounts: [] },
   tokens: () => netLate.tokens?.() ?? { day: 0, week: 0 },
   onChange: () => late.office?.markDirty(),
+  onGuest: (g) => late.office?.announce('guest', g.id, tr('{0} está visitando o seu escritório', [g.name || tr('Um colega')])),
   // Rede online própria (server/mesh/, porta TCP 4852): ponto a ponto entre os membros, sem servidor de terceiros.
   mesh: config.mesh,
 });
@@ -114,6 +118,8 @@ const accounts = new AccountsService({
 // Escritório montável e progressão (server/office/service.ts), criado depois das estatísticas do dia.
 const officeLate: { svc?: OfficeService } = {};
 const managerLate: { svc?: ManagerService } = {};
+const loansLate: { svc?: LoanService } = {};
+const moodLate: { svc?: MoodService } = {};
 const office = new Office({
   names,
   roomAlias: (path) => roomAliases.get(path),
@@ -134,7 +140,10 @@ const office = new Office({
   network: () => network.networkMeta(),
   layout: () => (officeLate.svc ? { office: officeLate.svc.office(), progress: officeLate.svc.info() } : undefined),
   manager: () => managerLate.svc?.meta(),
+  social: () => ({ guests: network.guests(), loansPending: loansLate.svc?.pending() ?? 0 }),
   onPrompt: (agent, activity) => managerLate.svc?.onPrompt(agent, activity),
+  moodOf: (id) => moodLate.svc?.moodOf(id),
+  onTurnDone: (agent) => onTurnDone(agent),
 });
 // Fontes de agentes, uma por ferramenta (sources/source.ts): a do Claude Code e, depois dela, a do Codex (quando há
 // pastas do Codex; OFFICECLAUDE_CODEX=0 desliga), com o histórico dela no HistorySet abaixo e as contas registradas por
@@ -189,7 +198,22 @@ const hub = new Hub(office, {
 const stats = new DayStatsService({ dir: join(config.dataDir, 'stats'), snapshot: () => hub.current() });
 stats.load();
 // Moedas e níveis só de trabalho real (as estatísticas acima); o nível (número real) vai no resumo da rede.
-const officeSvc = new OfficeService({ dataDir: config.dataDir, stats, onChange: () => office.markDirty() });
+const officeSvc = new OfficeService({
+  dataDir: config.dataDir,
+  stats,
+  onChange: () => office.markDirty(),
+  people: () => {
+    let mains = 0;
+    let subs = 0;
+    for (const a of office.list()) {
+      if (a.status === 'offline' || a.status === 'done') continue;
+      if (a.kind === 'main') mains++;
+      else subs++;
+    }
+    return { mains, subs };
+  },
+  moodFactor: () => moodLate.svc?.factor() ?? 1,
+});
 officeSvc.load();
 officeLate.svc = officeSvc;
 network.setLevelSource(() => officeSvc.level());
@@ -212,6 +236,53 @@ const managerSvc = new ManagerService({
 });
 managerSvc.load();
 managerLate.svc = managerSvc;
+// Humor dos personagens (server/economy/mood.ts): mexe nas moedas e aparece na página e no resumo da rede (0..100).
+const moodSvc = new MoodService({
+  dataDir: config.dataDir,
+  agents: () => office.list(),
+  broke: () => officeSvc.balance() < 0,
+  comfort: () => officeSvc.comfort(),
+  onChange: () => office.markDirty(),
+});
+moodSvc.load();
+moodLate.svc = moodSvc;
+// Empréstimos de moedas entre colegas da rede online (server/economy/loans.ts): mensagens diretas assinadas.
+const loansSvc = new LoanService({
+  dataDir: config.dataDir,
+  send: (to, msg) => network.sendDirect(to, 'loan', msg),
+  enabled: () => network.meshJoined(),
+  peers: () => network.meshPeers(),
+  nameOf: (id) => network.peers.nameOf(id)?.name || undefined,
+  balance: () => officeSvc.balance(),
+  post: (kind, delta, ref) => officeSvc.post(kind, delta, { ref }),
+  notify: (key, text) => office.announce('loan', key, text),
+  onChange: () => office.markDirty(),
+});
+loansSvc.load();
+loansLate.svc = loansSvc;
+network.onDirect('loan', (from, body) => loansSvc.onMessage(from, body));
+network.setLoansRoute(() => ({
+  get: () => loansSvc.response(),
+  post: (body) => loansSvc.apply(body),
+}));
+/** Fim de turno ao vivo: humor, e-mail de conclusão da demanda (com bônus) e comemoração de projeto longo. */
+function onTurnDone(agent: AgentInfo): void {
+  // pelas ligações tardias: o Office pode avisar antes de tudo estar de pé
+  const mood = moodLate.svc;
+  const offc = officeLate.svc;
+  const dur = agent.activity?.kind === 'done' ? agent.activity.durationMs : undefined;
+  mood?.turnDone(agent);
+  const mail = managerLate.svc?.onTurnDone(agent, dur);
+  if (mail) {
+    offc?.post('bonus', BONUS.demandDone, { ref: 'demand' });
+    mood?.bump(agent.id, MOOD_EVENTS.demandDone);
+  }
+  if (dur !== undefined && dur >= CELEBRATE_MS) {
+    offc?.post('bonus', BONUS.celebrate, { ref: 'celebrate' });
+    offc?.post('bills', -PARTY_COST, { ref: 'party', parts: { snack: PARTY_COST } });
+    mood?.cheer(agent.roomId, MOOD_EVENTS.celebrate);
+  }
+}
 // Tokens do resumo de rede: só agentes reais, hoje e últimos 7 dias (net/tokens.ts).
 const netTokens = new NetTokens({ stats });
 netLate.snapshot = () => hub.current();
@@ -417,6 +488,8 @@ codexAppServer?.start();
 messages?.start();
 stats.start();
 officeSvc.start();
+moodSvc.start();
+loansSvc.start();
 updates.start();
 network.start();
 const ticker = setInterval(() => {
@@ -676,6 +749,8 @@ function shutdown(signal: string): void {
   clearInterval(ticker);
   stats.stop();
   officeSvc.stop();
+  moodSvc.stop();
+  loansSvc.stop();
   agents.stop();
   accounts.stop();
   hub.stop();

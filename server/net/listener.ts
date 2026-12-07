@@ -6,6 +6,7 @@
 // maiúsculas; nunca por prefixo ou sufixo), senão 403 host_not_allowed. Limite de requisições por IP que conta só as
 // duas rotas públicas (404 de varredura não gasta a cota do polling). Erro de bind (porta ocupada, firewall) vai para
 // o log e para NetStatus.error, sem derrubar o servidor principal.
+import { VISIT_HEADER } from '../../shared/network/social';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
@@ -28,6 +29,11 @@ export interface NetListenerOptions {
    */
   allowedHosts?: readonly string[];
   now?: () => number;
+  /**
+   * Um colega da rede local que está visitando este escritório avisou na consulta (cabeçalho VISIT_HEADER). Quem
+   * recebe confere o id e o IP; aqui só o texto cru (curto) e o IP de origem.
+   */
+  visit?: (value: string, ip: string) => void;
   onListening?: () => void;
   onError?: (err: NodeJS.ErrnoException) => void;
 }
@@ -72,7 +78,7 @@ function send(res: ServerResponse, status: number, body: unknown, head: boolean,
 }
 
 /** O handler da porta de rede, à parte do servidor (testável sem abrir porta). */
-export function createNetHandler(o: Pick<NetListenerOptions, 'summary' | 'ping' | 'rateLimit' | 'now' | 'allowedHosts'>): (req: IncomingMessage, res: ServerResponse) => void {
+export function createNetHandler(o: Pick<NetListenerOptions, 'summary' | 'ping' | 'rateLimit' | 'now' | 'allowedHosts' | 'visit'>): (req: IncomingMessage, res: ServerResponse) => void {
   const now = o.now ?? Date.now;
   const limit = o.rateLimit ?? { max: NET_DEFAULTS.rateLimitPerMinute, windowMs: 60_000 };
   const allowed = new Set((o.allowedHosts ?? defaultNetHosts()).map((h) => h.trim().toLowerCase()).filter(Boolean));
@@ -103,6 +109,14 @@ export function createNetHandler(o: Pick<NetListenerOptions, 'summary' | 'ping' 
     h.n++;
     if (h.n > limit.max) return send(res, 429, { error: 'rate_limited' }, head, { 'Retry-After': String(Math.ceil(limit.windowMs / 1000)) });
     if (method !== 'GET' && !head) return send(res, 405, { error: 'method_not_allowed' }, head, { Allow: 'GET, HEAD' });
+    const visit = route === 'office' ? req.headers[VISIT_HEADER] : undefined;
+    if (typeof visit === 'string' && visit.length <= 80 && o.visit) {
+      try {
+        o.visit(visit, ip);
+      } catch {
+        /* aviso de visita inválido não atrapalha a consulta */
+      }
+    }
     const body = route === 'office' ? o.summary() : o.ping();
     if (!body) return send(res, 503, { error: 'not_configured' }, head);
     send(res, 200, body, head);

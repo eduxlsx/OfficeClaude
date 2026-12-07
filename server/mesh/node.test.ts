@@ -21,6 +21,7 @@ interface TestNode {
   got: Map<string, { summary: NetOfficeSummary; link: MeshLink }>;
   byes: string[];
   events: MeshEvent[];
+  dms: Array<{ from: string; kind: string; body: unknown }>;
 }
 
 const nodes: TestNode[] = [];
@@ -35,6 +36,7 @@ function makeNode(id: string, name: string, reachable: boolean): TestNode {
   const got = new Map<string, { summary: NetOfficeSummary; link: MeshLink }>();
   const byes: string[] = [];
   const events: MeshEvent[] = [];
+  const dms: TestNode['dms'] = [];
   const node: MeshNode = new MeshNode({
     port: 0,
     host: '127.0.0.1',
@@ -43,6 +45,7 @@ function makeNode(id: string, name: string, reachable: boolean): TestNode {
     summary: () => samplePeerSummary({ id, name, office: `Escritório ${name}`, generatedAt: new Date().toISOString() }),
     onSummary: (s, link) => got.set(s.id, { summary: s, link }),
     onBye: (x) => byes.push(x),
+    onDirect: (from, kind, body) => dms.push({ from, kind, body }),
     advertise: () => (reachable ? [`127.0.0.1:${node.port}`] : []),
     reachable: () => reachable,
     publishMs: 100,
@@ -50,7 +53,7 @@ function makeNode(id: string, name: string, reachable: boolean): TestNode {
     onEvent: (e) => events.push(e),
   });
   node.start();
-  const t = { node, id, got, byes, events };
+  const t = { node, id, got, byes, events, dms };
   nodes.push(t);
   return t;
 }
@@ -75,6 +78,27 @@ async function created(t: TestNode): Promise<string> {
 const A = 'aaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbb';
 const C = 'cccccccccccccccc';
+
+describe('mensagem direta', { timeout: 15_000 }, () => {
+  it('chega ao destino assinada, repassada por quem é alcançável, uma vez só; quem não é o destino não recebe', async () => {
+    const a = makeNode(A, 'Ana', true);
+    const b = makeNode(B, 'Bia', false);
+    const c = makeNode(C, 'Caio', false);
+    const code = await created(a);
+    expect((await b.node.action({ action: 'join', code })).ok).toBe(true);
+    expect((await c.node.action({ action: 'join', code })).ok).toBe(true);
+    await waitFor(() => b.got.has(C) && c.got.has(B));
+    // B e C não se ligam direto (nenhum dos dois é alcançável): A repassa
+    expect(b.node.sendDirect(C, 'visit', { op: 'enter', floor: 'f_0123456789' })).toBe(true);
+    await waitFor(() => c.dms.length > 0);
+    expect(c.dms).toEqual([{ from: B, kind: 'visit', body: { op: 'enter', floor: 'f_0123456789' } }]);
+    expect(a.dms).toEqual([]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(c.dms).toHaveLength(1);
+    // grande demais não sai
+    expect(b.node.sendDirect(C, 'loan', { x: 'y'.repeat(5000) })).toBe(false);
+  });
+});
 
 describe('malha com 3 nós locais', { timeout: 15_000 }, () => {
   it('um nó alcançável repassa entre dois que não são (TTL, sem duplicar)', async () => {

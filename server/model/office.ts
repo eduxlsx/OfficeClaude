@@ -1,6 +1,7 @@
 // Modelo do escritório: agentes (reais e de demonstração), salas, feed e avisos.
 // Os observadores de fontes (sources/watcher.ts) chamam os métodos de mutação; o hub SSE
 // chama commit() (com throttle) para obter o snapshot novo, o feed e os avisos pendentes.
+import type { GuestInfo } from '../../shared/network/social';
 import type {
   AccountInfo,
   Activity,
@@ -94,8 +95,14 @@ export interface OfficeDeps {
   layout?: () => { office: OfficeLayout; progress: ProgressInfo } | undefined;
   /** O Gestor e o resumo dos e-mails, sem texto (server/manager/service.ts; ver OfficeSnapshot.meta.manager). */
   manager?: () => ManagerMeta | undefined;
+  /** Visitantes e empréstimos esperando decisão (server/net/visits.ts, server/economy/loans.ts). */
+  social?: () => { guests: GuestInfo[]; loansPending: number };
   /** Pedido novo ao vivo para um agente (não os relidos no boot): vira e-mail do Gestor. */
   onPrompt?: (agent: { id: string; name: string; kind: AgentInfo['kind'] }, activity: Activity) => void;
+  /** Um agente principal terminou o turno ao vivo (working -> idle): e-mail de conclusão, humor, apresentação. */
+  onTurnDone?: (agent: AgentInfo) => void;
+  /** Humor de cada agente (server/economy/mood.ts), posto no snapshot. */
+  moodOf?: (id: string) => number | undefined;
   now?: () => number;
 }
 
@@ -184,7 +191,7 @@ export interface CommitResult {
   notices: Notice[];
 }
 
-type NoticeKind = 'arrive' | 'room' | 'wait' | 'deliver' | 'done' | 'leave' | 'shell' | 'shellDone' | 'github' | 'character';
+type NoticeKind = 'arrive' | 'room' | 'wait' | 'deliver' | 'done' | 'leave' | 'shell' | 'shellDone' | 'github' | 'character' | 'guest' | 'loan';
 
 /** Pergunta ainda sem resposta (o balão dela já diz que o agente espera você). */
 function isOpenQuestion(a: Activity | undefined): boolean {
@@ -252,6 +259,12 @@ export class Office {
   onChange(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => void this.listeners.delete(cb);
+  }
+
+  /** Aviso de fora dos agentes (colega visitando, empréstimo): vira toast na página, com o mesmo filtro de repetição. */
+  announce(kind: 'guest' | 'loan', key: string, text: string): void {
+    this.notice(kind, key, 'info', text, undefined, { dedupeKey: `${kind}|${key}`, dedupeMs: 60_000 });
+    this.markDirty();
   }
 
   markDirty(): void {
@@ -497,6 +510,7 @@ export class Office {
         rec.synthDone = { id: act.id, at: now };
       }
       this.notice('done', id, 'success', tr('✅ {0} concluiu em {1}', [info.name, room]), info.roomId);
+      if (!this.booting && info.kind === 'main' && !interrupted) this.deps.onTurnDone?.(cloneAgent(info));
     }
     this.markDirty();
   }
@@ -1074,6 +1088,12 @@ export class Office {
     // Mensagens pelo escritório: principais presentes cuja sessão está com o plugin conectado. No demo quem decide é
     // o simulador; com o recurso desligado, ninguém recebe.
     for (const a of real) if (reach?.has(a.id) && a.kind === 'main' && a.status !== 'offline' && a.status !== 'done') a.canMessage = true;
+    if (this.deps.moodOf) {
+      for (const a of real) {
+        const m = this.deps.moodOf(a.id);
+        if (m !== undefined) a.mood = Math.round(m);
+      }
+    }
     const demoAgents = (this.demoSnap?.agents ?? []).map((a) => {
       if (reach || !a.canMessage) return a;
       const { canMessage: _off, ...rest } = a;
@@ -1104,6 +1124,7 @@ export class Office {
         ...(this.deps.network ? { network: this.deps.network() } : {}),
         ...(this.deps.layout ? this.deps.layout() : {}),
         ...managerMeta(this.deps.manager?.()),
+        ...socialMeta(this.deps.social?.()),
       },
     };
   }
@@ -1224,6 +1245,12 @@ export class Office {
     if (roomId) n.roomId = roomId;
     this.pendingNotices.push(n);
   }
+}
+
+/** Visitantes e empréstimos pendentes no snapshot (só quando há). */
+function socialMeta(s: { guests: GuestInfo[]; loansPending: number } | undefined): { guests?: GuestInfo[]; bank?: { pending: number } } {
+  if (!s) return {};
+  return { ...(s.guests.length ? { guests: s.guests } : {}), ...(s.loansPending ? { bank: { pending: s.loansPending } } : {}) };
 }
 
 /** O Gestor no snapshot (ausente quando o serviço ainda não existe). */

@@ -9,10 +9,13 @@ import { parseIdentityName } from '../../../shared/network/identity';
 import { MESH_CODE_PREFIX, type MeshAction, type MeshStatus } from '../../../shared/network/mesh';
 import { NET_DEFAULTS, type NetIdentityResponse, type NetIdentityUpdate, type NetPeer, type NetPeersResponse } from '../../../shared/network/types';
 import { samplePeerSummary } from '../../../shared/world/visit-sample';
+import { installmentValue, loanTotal } from '../../../shared/economy';
+import { SOCIAL_LOCAL_ROUTES, type LoanAction, type LoansResponse, type LoanView, type VisitPing } from '../../../shared/network/social';
 import { tr } from '../../../shared/i18n';
 
 export type IdentitySaveResult = { ok: true; response: NetIdentityResponse } | { ok: false; error: string };
 export type MeshActionResult = { ok: true; status: MeshStatus } | { ok: false; error: string };
+export type LoanActionResult = { ok: true; response: LoansResponse } | { ok: false; error: string };
 
 export interface NetworkClient {
   identity(): Promise<NetIdentityResponse | null>;
@@ -23,6 +26,17 @@ export interface NetworkClient {
   mesh(): Promise<MeshStatus | null>;
   /** Criar, entrar com código, gerar código novo ou sair (POST /api/net/mesh). */
   meshAction(a: MeshAction): Promise<MeshActionResult>;
+  /** A visita aberta avisa o anfitrião e pede o resumo dele ao vivo (POST /api/net/visit). */
+  visit?(p: VisitPing): Promise<void>;
+  /** Empréstimos (GET /api/net/loans); null se o servidor não respondeu. */
+  loans?(): Promise<LoansResponse | null>;
+  /** Pedir, propor juros, aceitar ou recusar (POST /api/net/loans). */
+  loanAction?(a: LoanAction): Promise<LoanActionResult>;
+}
+
+function isLoansResponse(v: unknown): v is LoansResponse {
+  const r = v as Partial<LoansResponse> | null;
+  return !!r && typeof r.enabled === 'boolean' && Array.isArray(r.loans) && Array.isArray(r.peers);
 }
 
 function isMeshStatus(v: unknown): v is MeshStatus {
@@ -125,6 +139,33 @@ export function httpNetworkClient(fetchImpl: typeof fetch = (...a) => fetch(...a
         return { ok: false, error: tr('Não foi possível falar com o servidor.') };
       }
     },
+    async visit(p) {
+      try {
+        await fetchImpl(SOCIAL_LOCAL_ROUTES.visit, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), keepalive: p.op === 'leave' });
+      } catch {
+        /* a visita continua com o último resumo */
+      }
+    },
+    async loans() {
+      try {
+        const res = await fetchImpl(SOCIAL_LOCAL_ROUTES.loans, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const body = await json(res);
+        return isLoansResponse(body) ? body : null;
+      } catch {
+        return null;
+      }
+    },
+    async loanAction(a) {
+      try {
+        const res = await fetchImpl(SOCIAL_LOCAL_ROUTES.loans, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) });
+        const body = await json(res);
+        if (res.ok && isLoansResponse(body)) return { ok: true, response: body };
+        return { ok: false, error: errorMessage(body, tr('Não foi possível concluir (o servidor respondeu {0}).', [res.status])) };
+      } catch {
+        return { ok: false, error: tr('Não foi possível falar com o servidor.') };
+      }
+    },
   };
 }
 
@@ -134,7 +175,7 @@ export function mockNetworkClient(now: () => number = Date.now): NetworkClient {
   let identity: NetIdentityResponse = { identity: { id: 'f00dfeedc0ffee00', name: '', office: '', createdAt: created, updatedAt: created }, configured: false };
   const peers = (): NetPeer[] => {
     const t = now();
-    const online = samplePeerSummary({ generatedAt: new Date(t - 3_000).toISOString() });
+    const online = samplePeerSummary({ generatedAt: new Date(t - 3_000).toISOString(), live: true });
     const offline = samplePeerSummary({ id: '89abcdef01234567', name: 'Caio', office: 'Time de Dados', generatedAt: new Date(t - 3 * 3_600_000).toISOString() });
     return [
       { id: online.id, name: online.name, office: online.office, address: '192.168.0.21:4849', sources: ['lan'], online: true, lastSeenAt: online.generatedAt, lastCheckAt: new Date(t - 3_000).toISOString(), summary: online },
@@ -176,6 +217,10 @@ export function mockNetworkClient(now: () => number = Date.now): NetworkClient {
         : [],
     };
   };
+  const helenaPeer = samplePeerSummary();
+  const mockLoans: LoanView[] = [
+    { id: 'a1b2c3d4e5f6', role: 'lender', peer: '2468ace013579bdf', peerName: 'Marcos', amount: 120, installments: 2, paid: 0, status: 'requested', createdAt: now() - 600_000 },
+  ];
   const fakeCode = () => `${MESH_CODE_PREFIX}${Array.from({ length: 66 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[Math.floor(Math.random() * 32)]).join('')}`;
   return {
     async identity() {
@@ -201,6 +246,26 @@ export function mockNetworkClient(now: () => number = Date.now): NetworkClient {
     },
     async mesh() {
       return meshStatus();
+    },
+    async visit() {},
+    async loans() {
+      return { enabled: !!meshCode, loans: structuredClone(mockLoans), peers: meshCode ? [{ id: helenaPeer.id, name: helenaPeer.name, office: helenaPeer.office, online: true }] : [] };
+    },
+    async loanAction(a) {
+      if (!meshCode) return { ok: false, error: tr('entre numa rede online (painel Rede, aba Online) para pedir ou emprestar moedas') };
+      const t = now();
+      if (a.op === 'request') {
+        // demonstração: a colega responde na hora com 20% de juros
+        const total = loanTotal(a.amount, 20, a.installments);
+        mockLoans.unshift({ id: Math.floor(Math.random() * 2 ** 48).toString(16).padStart(12, '0'), role: 'borrower', peer: a.peer, peerName: helenaPeer.name, amount: a.amount, installments: a.installments, rate: 20, total, installment: installmentValue(total, a.installments, 1), paid: 0, status: 'offered', createdAt: t });
+      } else {
+        const l = mockLoans.find((x) => x.id === a.id);
+        if (!l) return { ok: false, error: tr('empréstimo não encontrado') };
+        if (a.op === 'accept') Object.assign(l, { status: 'active', nextDueAt: t + 24 * 3_600_000 });
+        else if (a.op === 'decline') l.status = 'declined';
+        else if (a.op === 'offer') Object.assign(l, { status: 'offered', rate: a.rate, total: loanTotal(l.amount, a.rate, l.installments), installment: installmentValue(loanTotal(l.amount, a.rate, l.installments), l.installments, 1) });
+      }
+      return { ok: true, response: (await this.loans!())! };
     },
     async meshAction(a) {
       if (a.action === 'join' && !a.code.trim().toUpperCase().startsWith(MESH_CODE_PREFIX)) return { ok: false, error: tr('código de convite inválido (confira se copiou inteiro, começando com OC1-)') };

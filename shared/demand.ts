@@ -109,6 +109,10 @@ export interface EmailInput {
   officeName: string;
   /** Idioma das datas (o da página). */
   locale?: string;
+  /** done: o agente (toName) avisa o Gestor que concluiu a demanda. */
+  source?: 'prompt' | 'demand' | 'done';
+  tasks?: number;
+  minutes?: number;
 }
 
 export interface Email {
@@ -131,6 +135,7 @@ export function formatEmail(e: EmailInput): Email {
   } catch {
     date = new Date(e.at).toISOString();
   }
+  if (e.source === 'done') return doneEmail(e, sector, manager, office, date);
   const to = e.toName?.trim() ? tr('{0} (setor de {1})', [e.toName.trim(), sector]) : tr('Equipe do setor de {0}', [sector]);
   const greeting = e.toName?.trim() ? tr('Olá, {0},', [e.toName.trim()]) : tr('Olá, equipe de {0},', [sector]);
   const body = [
@@ -151,6 +156,35 @@ export function formatEmail(e: EmailInput): Email {
     body,
     from: office ? tr('{0} · Gestor de {1}', [manager, office]) : e.managerName.trim() ? tr('{0} · Gestor', [manager]) : manager,
     to,
+    date,
+  };
+}
+
+/** A resposta do agente: "concluí a demanda" (modelo local; sem nada do que ele escreveu, só o pedido e os números). */
+function doneEmail(e: EmailInput, sector: string, manager: string, office: string, date: string): Email {
+  const agent = e.toName?.trim() || tr('Equipe do setor de {0}', [sector]);
+  const facts: string[] = [];
+  if (e.tasks) facts.push(tr('Tarefas concluídas: {0}', [String(e.tasks)]));
+  if (e.minutes !== undefined) facts.push(tr('Tempo de trabalho: {0} min', [String(Math.max(1, e.minutes))]));
+  const body = [
+    tr('Olá, {0},', [manager]),
+    '',
+    tr('A demanda abaixo foi concluída:'),
+    '',
+    ...e.text.split('\n').map((l) => `> ${l}`),
+    '',
+    ...(facts.length ? [...facts, ''] : []),
+    tr('Fico à disposição para apresentar o resultado.'),
+    '',
+    tr('Atenciosamente,'),
+    agent,
+    tr('Setor de {0}', [sector]),
+  ];
+  return {
+    subject: tr('[{0}] Concluída: {1}', [sector, demandSummary(e.text)]),
+    body,
+    from: tr('{0} (setor de {1})', [agent, sector]),
+    to: office ? tr('{0} · Gestor de {1}', [manager, office]) : tr('{0} · Gestor', [manager]),
     date,
   };
 }
