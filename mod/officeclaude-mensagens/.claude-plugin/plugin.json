@@ -1,7 +1,7 @@
 {
   "name": "officeclaude-mensagens",
   "displayName": "OfficeClaude: mensagens pelo escritório",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "description": "Leva para a sessão do Claude Code as mensagens que você digita no OfficeClaude (painel do agente ou terminal), como se você as tivesse digitado no terminal.",
   "author": { "name": "Márcio Junior", "url": "https://github.com/marmottajr" },
   "license": "MIT",

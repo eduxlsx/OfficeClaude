@@ -11,6 +11,15 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [3.0.0] - 2026-12-07
+
+### Adicionado
+
+- **Conversas do app do Claude no escritório.** O servidor MCP local `scripts/claude-app-mcp.mjs` (`npm run
+  claude-app:install`) dá ao Claude do app (Chat e Cowork) a ferramenta `officeclaude_status`: a cada demanda o próprio
+  Claude conta o que está fazendo (começou, mudou de tarefa, espera você, terminou) e um personagem da conta **Claude
+  (app)** trabalha na sala do projeto. O status vai só para o OfficeClaude deste computador (127.0.0.1).
+
 ## [2.3.1] - 2026-12-07
 
 ### Adicionado

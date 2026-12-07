@@ -804,6 +804,26 @@ do projeto, com o selo **GROK**, o que está fazendo agora e os tokens e o custo
   custo ficam no agente. `OFFICECLAUDE_GROK=0` desliga a fonte. `OFFICECLAUDE_GROK_DIRS` lista as pastas no lugar da detecção.
 - O Docker não monta `~/.grok`. Rode o OfficeClaude no modo Node para ver essas sessões.
 
+### Conversas do app do Claude (Chat e Cowork)
+
+As conversas do Chat e do Cowork rodam nos servidores da Anthropic e não deixam arquivo de conversa neste computador.
+Para elas entrarem no escritório, o próprio Claude conta o que está fazendo por um servidor MCP local:
+
+```bash
+npm run claude-app:install    # registra o servidor no claude_desktop_config.json do app (guarda uma cópia .officeclaude.bak)
+npm run claude-app:status     # diz onde está registrado
+npm run claude-app:uninstall  # tira o registro
+```
+
+Feche e abra o app do Claude depois de instalar. Ele ganha a ferramenta `officeclaude_status`, que o Claude chama no
+começo de cada demanda, quando muda de tarefa, quando espera você e no fim. Cada conversa vira um personagem da conta
+**Claude (app)** na sala do projeto (ou "Conversas"), trabalhando, levantando a mão ou ocioso. O servidor
+(`scripts/claude-app-mcp.mjs`, Node puro) manda os eventos só para `POST http://127.0.0.1:4848/api/external/events`
+(ou a porta de `OFFICECLAUDE_PORT`) e nunca para outro servidor. Com o OfficeClaude fora do ar, a conversa segue normal.
+Como é o Claude quem decide chamar a ferramenta, uma demanda pode passar sem status; o personagem sai sozinho depois de
+`OFFICECLAUDE_EXTERNAL_TTL` minutos sem eventos. As conversas do Claude Code (aba Code e terminal) não precisam disso:
+elas já entram pelos arquivos de sessão.
+
 ### Outras ferramentas (agentes externos)
 
 Ferramentas sem suporte próprio no OfficeClaude entram no escritório mandando eventos para `POST /api/external/events`, de um
