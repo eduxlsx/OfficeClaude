@@ -11,6 +11,8 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [2.1.0] - 2026-12-07
+
 ## [2.0.0] - 2026-12-07
 
 ### Adicionado
@@ -81,6 +83,8 @@ nova e o commit ganha a tag `vX.Y.Z`.
 - **Comemoração com sino.** Toda sala tem um sino: quando um projeto leva mais de 30 minutos, alguém toca, todos se
   levantam e comemoram com refrigerante, salgado e suco (a festa sai da copa e rende um bônus). Em trabalho longo, o
   Gestor passa para motivar a equipe.
+- O cartão **O escritório está vazio** ganhou um **X** para fechar sem ligar a demonstração; ele só volta depois que
+  o escritório tiver alguém de novo.
 - **Personagens mais vivos.** Frases de efeito quando se frustram com um erro e quando resolvem um bug, cumprimentos ao
   chegar e conversas sobre o trabalho de vez em quando.
 

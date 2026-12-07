@@ -1,7 +1,7 @@
 // Camadas de estado: splash de carregamento, escritório vazio e aviso de conexão perdida.
 import type { UiComponent, UiContext } from './context';
-import { h, prefersReducedMotion, setHidden, setText } from './dom';
-import { FALLBACK_MARK } from './icons';
+import { h, iconButton, prefersReducedMotion, setHidden, setText } from './dom';
+import { FALLBACK_MARK, ICONS } from './icons';
 import { emptyOfficeHint } from './provider';
 import { wordmark } from './widgets';
 import { tr } from '../../../shared/i18n';
@@ -75,6 +75,8 @@ export class EmptyState implements UiComponent {
   private hint: HTMLElement;
   private demoBtn: HTMLButtonElement;
   private busy = false;
+  /** Fechado no X: não volta até o escritório ter alguém de novo (ou a página recarregar). */
+  private dismissed = false;
 
   constructor(private ctx: UiContext) {
     const art = h('div', { class: 'ui-empty__art', attrs: { 'aria-hidden': 'true' } });
@@ -94,9 +96,19 @@ export class EmptyState implements UiComponent {
     art.append(img);
     this.hint = h('p', { class: 'ui-empty__text' });
     this.demoBtn = h('button', { class: 'ui-btn ui-btn--primary', type: 'button', text: tr('Ver demonstração'), on: { click: () => void this.startDemo() } });
+    const close = iconButton(
+      ICONS.close,
+      tr('Fechar sem ligar a demonstração'),
+      () => {
+        this.dismissed = true;
+        this.ctx.invalidate();
+      },
+      'ui-icon-btn--sm ui-empty__close',
+    );
     this.el = h(
       'section',
       { class: 'ui-empty', hidden: true, attrs: { 'aria-labelledby': 'ui-empty-title' } },
+      close,
       art,
       h('h2', { class: 'ui-empty__title', text: tr('O escritório está vazio'), attrs: { id: 'ui-empty-title' } }),
       this.hint,
@@ -107,7 +119,10 @@ export class EmptyState implements UiComponent {
   render(): void {
     const { store } = this.ctx;
     const snap = store.snapshot;
-    const show = officeIsEmpty(this.ctx);
+    const empty = officeIsEmpty(this.ctx);
+    // com alguém no escritório, o próximo "vazio" volta a mostrar o cartão
+    if (!empty && snap) this.dismissed = false;
+    const show = empty && !this.dismissed;
     setHidden(this.el, !show);
     if (!show || !snap) return;
     setText(this.hint, emptyOfficeHint(snap.accounts));

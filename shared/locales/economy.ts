@@ -4,6 +4,7 @@
 // exatamente como em tr()); entra no fim de cada dicionário.
 
 export const ECONOMY_EN: Readonly<Record<string, string>> = {
+  "Fechar sem ligar a demonstração": "Close without turning on the demo",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "The request below is done:",
   "Aceitar": "Accept",
@@ -185,6 +186,7 @@ export const ECONOMY_EN: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_ES: Readonly<Record<string, string>> = {
+  "Fechar sem ligar a demonstração": "Cerrar sin activar la demostración",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "La demanda de abajo está concluida:",
   "Aceitar": "Aceptar",
@@ -366,6 +368,7 @@ export const ECONOMY_ES: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_FR: Readonly<Record<string, string>> = {
+  "Fechar sem ligar a demonstração": "Fermer sans activer la démonstration",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "La demande ci-dessous est terminée :",
   "Aceitar": "Accepter",
