@@ -270,6 +270,26 @@ export class OfficePanel implements UiComponent {
     const body = this.bodies.rooms;
     body.replaceChildren();
 
+    // conversas paradas: o app do Claude deixa o processo de cada conversa vivo, e a sala não fecha sozinha
+    const clear = h('button', {
+      class: 'ui-btn ui-btn--sm',
+      type: 'button',
+      text: tr('Limpar conversas paradas'),
+      title: tr('Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo'),
+      on: {
+        click: async () => {
+          const r = (await this.run({ op: 'clearIdle' })) as (OfficeState & { cleared?: number }) | null;
+          if (r) this.say(r.cleared ? tr('{0} conversa(s) parada(s) saíram do escritório.', [r.cleared]) : tr('Nenhuma conversa parada agora.'));
+        },
+      },
+    }) as HTMLButtonElement;
+    clear.disabled = this.busy;
+    body.append(
+      h('h3', { class: 'ui-office__h', text: tr('Conversas paradas') }),
+      h('p', { class: 'ui-office__note', text: tr('Cada conversa aberta no Claude vira um agente, mesmo parada. Limpe as ociosas: elas voltam quando trabalharem de novo.') }),
+      h('div', { class: 'ui-office__clear' }, clear),
+    );
+
     // modo
     const modes = h('div', { class: 'ui-office__modes', role: 'radiogroup', attrs: { 'aria-label': tr('Como os agentes se dividem') } });
     for (const m of OFFICE_MODES) {

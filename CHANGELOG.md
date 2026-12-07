@@ -11,7 +11,21 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [2.2.0] - 2026-12-07
+
+### Adicionado
+
+- **Limpar conversas paradas.** O app do Claude deixa o processo de cada conversa aberto, então cada conversa nova
+  virava uma sala que não fechava. No painel **Escritório**, aba Salas, o botão **Limpar conversas paradas** tira do
+  escritório os agentes ociosos (continua valendo depois de reiniciar); cada um volta sozinho quando a conversa dele
+  trabalhar de novo ou precisar de você.
+
 ## [2.1.0] - 2026-12-07
+
+### Corrigido
+
+- O cartão **O escritório está vazio** ganhou um **X** para fechar sem ligar a demonstração; ele só volta depois que
+  o escritório tiver alguém de novo.
 
 ## [2.0.0] - 2026-12-07
 
@@ -83,8 +97,6 @@ nova e o commit ganha a tag `vX.Y.Z`.
 - **Comemoração com sino.** Toda sala tem um sino: quando um projeto leva mais de 30 minutos, alguém toca, todos se
   levantam e comemoram com refrigerante, salgado e suco (a festa sai da copa e rende um bônus). Em trabalho longo, o
   Gestor passa para motivar a equipe.
-- O cartão **O escritório está vazio** ganhou um **X** para fechar sem ligar a demonstração; ele só volta depois que
-  o escritório tiver alguém de novo.
 - **Personagens mais vivos.** Frases de efeito quando se frustram com um erro e quando resolvem um bug, cumprimentos ao
   chegar e conversas sobre o trabalho de vez em quando.
 

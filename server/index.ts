@@ -3,6 +3,7 @@
 //   npm run dev    -> tsx server/index.ts --dev (Vite em middleware mode, HMR no mesmo servidor)
 //   npm run demo   -> idem, com --demo (simulador ligado, como OFFICECLAUDE_DEMO=1)
 //   npm start      -> node dist/server/index.js (serve dist/client)
+import { DismissedStore } from './model/dismissed';
 import http from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { codexDirsRefused, isDefaultDir } from './accounts/detect';
@@ -122,6 +123,7 @@ const loansLate: { svc?: LoanService } = {};
 const moodLate: { svc?: MoodService } = {};
 const office = new Office({
   names,
+  dismissed: new DismissedStore(join(config.dataDir, 'dismissed.json')),
   roomAlias: (path) => roomAliases.get(path),
   roomTitles: config.roomTitles,
   version: config.version,
@@ -563,7 +565,7 @@ const api = createApiHandler({
   remote: config.remote ? { is: isRemoteRequest, allows: (f) => config.remote!.allow.has(f) } : undefined,
   push: push ? createPushRoutes(push) : undefined,
   net: network.routes(),
-  officeLayout: createOfficeRoutes(officeSvc, { readJson, sendJson }),
+  officeLayout: createOfficeRoutes(officeSvc, { readJson, sendJson }, () => office.dismissIdle()),
   manager: createManagerRoutes(managerSvc, { readJson, sendJson }),
 });
 

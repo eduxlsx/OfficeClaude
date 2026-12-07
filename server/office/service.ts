@@ -563,6 +563,8 @@ export class OfficeService {
 export function createOfficeRoutes(
   svc: OfficeService,
   io: { readJson(req: IncomingMessage): Promise<unknown>; sendJson(res: ServerResponse, status: number, body: unknown): void },
+  /** "Limpar conversas paradas" ({op:'clearIdle'}): tira do escritório os principais ociosos e diz quantos saíram. */
+  clearIdle?: () => number,
 ): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     const method = req.method ?? 'GET';
@@ -577,7 +579,13 @@ export function createOfficeRoutes(
       return;
     }
     io.readJson(req)
-      .then((body) => io.sendJson(res, 200, svc.apply(body)))
+      .then((body) => {
+        if (clearIdle && body && typeof body === 'object' && (body as { op?: unknown }).op === 'clearIdle') {
+          io.sendJson(res, 200, { office: svc.office(), progress: svc.info(), cleared: clearIdle() });
+          return;
+        }
+        io.sendJson(res, 200, svc.apply(body));
+      })
       .catch((err: unknown) => {
         if (err instanceof OfficeError) io.sendJson(res, err.status, { error: err.message });
         else io.sendJson(res, 400, { error: errMsg(err) });

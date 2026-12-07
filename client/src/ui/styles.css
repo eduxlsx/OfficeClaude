@@ -11148,6 +11148,9 @@ html.is-replay #world {
 }
 
 /* ---- Banco (painel do escritório): contas, extrato e empréstimos */
+.ui-office__clear {
+  margin: 0 16px 8px;
+}
 .ui-bank__bills,
 .ui-bank__ledger,
 .ui-bank__loans {

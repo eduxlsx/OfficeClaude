@@ -1,6 +1,7 @@
 // Modelo do escritório: agentes (reais e de demonstração), salas, feed e avisos.
 // Os observadores de fontes (sources/watcher.ts) chamam os métodos de mutação; o hub SSE
 // chama commit() (com throttle) para obter o snapshot novo, o feed e os avisos pendentes.
+import type { DismissedStore } from './dismissed';
 import type { GuestInfo } from '../../shared/network/social';
 import type {
   AccountInfo,
@@ -61,6 +62,8 @@ const FEED_LIMIT = 200;
 
 export interface OfficeDeps {
   names: NameStore;
+  /** Sessões ociosas tiradas do escritório pelo usuário (model/dismissed.ts): continuam fora depois de reiniciar. */
+  dismissed?: DismissedStore;
   /** Nome escolhido pelo usuário para a sala da pasta (model/room-aliases.ts), se houver. */
   roomAlias?: (path: string) => string | undefined;
   /** Nomeia a sala com o título da sessão do agente principal quando não há apelido (OFFICECLAUDE_ROOM_TITLES). */
@@ -229,6 +232,8 @@ const byStart = (a: ShellJob, b: ShellJob) => a.startedAt - b.startedAt || a.id.
 
 export class Office {
   private agents = new Map<string, AgentRecord>();
+  /** Principais ociosos tirados do escritório ("Limpar salas"): voltam quando trabalharem ou esperarem de novo. */
+  private readonly hidden = new Map<string, MainInput>();
   private rooms = new Map<string, { path: string; createdAt: number }>();
   private slots = new SlotAllocator(SLOT_COOLDOWN_MS);
   private roomNames = new Map<string, string>();
@@ -353,6 +358,15 @@ export class Office {
   // ---------------------------------------------------------------- agentes principais
 
   addMain(p: MainInput): void {
+    if (this.hidden.has(p.id) || this.deps.dismissed?.has(p.id)) {
+      // dispensada pelo usuário: continua fora enquanto estiver ociosa
+      if (p.status === 'idle') {
+        this.hidden.set(p.id, { ...p });
+        return;
+      }
+      this.hidden.delete(p.id);
+      this.deps.dismissed?.delete(p.id);
+    }
     const now = this.now();
     const existing = this.agents.get(p.id);
     if (existing) {
@@ -410,6 +424,8 @@ export class Office {
    * cwd novo, e a sala antiga some se ficou vazia.
    */
   moveMain(id: string, cwd: string): void {
+    const parked = this.hidden.get(id);
+    if (parked) parked.cwd = cwd;
     const rec = this.agents.get(id);
     if (!rec || rec.info.kind !== 'main') return;
     const roomId = normalizeCwd(cwd);
@@ -438,6 +454,8 @@ export class Office {
 
   /** Mesmo processo, sessão nova (/clear, /resume): o personagem continua, tarefas e números zeram. */
   switchSession(id: string, sessionId: string): void {
+    const parked = this.hidden.get(id);
+    if (parked) parked.sessionId = sessionId;
     const rec = this.agents.get(id);
     if (!rec || rec.info.sessionId === sessionId) return;
     const info = rec.info;
@@ -459,7 +477,12 @@ export class Office {
 
   setStatus(id: string, status: AgentStatus, waitingFor?: string): void {
     const rec = this.agents.get(id);
-    if (!rec) return;
+    if (!rec) {
+      // dispensada que voltou a trabalhar (ou precisa de você): entra de novo no escritório
+      const parked = this.hidden.get(id);
+      if (parked && (status === 'working' || status === 'waiting')) this.addMain({ ...parked, status, ...(waitingFor ? { waitingFor } : {}) });
+      return;
+    }
     const info = rec.info;
     const prev = info.status;
     const reason = status === 'waiting' ? (waitingFor ?? tr('responder no terminal')) : undefined;
@@ -631,6 +654,7 @@ export class Office {
   }
 
   closeMain(id: string): void {
+    if (this.hidden.delete(id)) this.deps.dismissed?.delete(id);
     const rec = this.agents.get(id);
     if (!rec || rec.info.status === 'offline') return;
     const now = this.now();
@@ -653,6 +677,45 @@ export class Office {
     }
     this.notice('leave', id, 'info', tr('🚪 {0} encerrou a sessão', [info.name]), info.roomId);
     this.markDirty();
+  }
+
+  /**
+   * "Limpar salas": tira do escritório os principais ociosos (sem subagente trabalhando). O processo da conversa continua
+   * vivo (o app do Claude deixa), então eles ficam guardados e voltam quando trabalharem ou esperarem por você de novo.
+   * Devolve quantos saíram.
+   */
+  dismissIdle(): number {
+    const ids: string[] = [];
+    for (const rec of [...this.agents.values()]) {
+      const i = rec.info;
+      if (i.kind !== 'main' || i.status !== 'idle' || rec.removeAt !== undefined) continue;
+      const subs = this.descendants(i.id);
+      if (subs.some((x) => x.info.status !== 'done' && x.info.status !== 'offline')) continue;
+      this.hidden.set(i.id, {
+        id: i.id,
+        account: i.account,
+        sessionId: i.sessionId,
+        cwd: this.roomPath(i.roomId) ?? i.roomId,
+        role: i.role,
+        startedAt: i.startedAt,
+        status: 'idle',
+        ...(i.provider ? { provider: i.provider } : {}),
+      });
+      for (const x of subs) this.agents.delete(x.info.id);
+      this.agents.delete(i.id);
+      ids.push(i.id);
+    }
+    if (ids.length) {
+      this.deps.dismissed?.add(ids);
+      this.dropEmptyRooms();
+      this.markDirty();
+    }
+    return ids.length;
+  }
+
+  /** Quantos principais ociosos estão fora do escritório agora. */
+  dismissedCount(): number {
+    return this.hidden.size;
   }
 
   // ---------------------------------------------------------------- subagentes

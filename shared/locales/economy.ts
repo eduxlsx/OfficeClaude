@@ -4,6 +4,13 @@
 // exatamente como em tr()); entra no fim de cada dicionário.
 
 export const ECONOMY_EN: Readonly<Record<string, string>> = {
+  "Limpar conversas paradas": "Clear idle conversations",
+  "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Takes idle agents out of the office; each comes back on its own when its conversation works again",
+  "{0} conversa(s) parada(s) saíram do escritório.": "{0} idle conversation(s) left the office.",
+  "Nenhuma conversa parada agora.": "No idle conversations right now.",
+  "Conversas paradas": "Idle conversations",
+  "Cada conversa aberta no Claude vira um agente, mesmo parada. Limpe as ociosas: elas voltam quando trabalharem de novo.": "Every conversation open in Claude becomes an agent, even when idle. Clear the idle ones: they come back when they work again.",
+  "Salas limpas: não deu para salvar ({0}).": "Cleared rooms: couldn't save ({0}).",
   "Fechar sem ligar a demonstração": "Close without turning on the demo",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "The request below is done:",
@@ -186,6 +193,13 @@ export const ECONOMY_EN: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_ES: Readonly<Record<string, string>> = {
+  "Limpar conversas paradas": "Limpiar conversaciones paradas",
+  "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Saca de la oficina a los agentes ociosos; cada uno vuelve solo cuando su conversación trabaje de nuevo",
+  "{0} conversa(s) parada(s) saíram do escritório.": "{0} conversación(es) parada(s) salieron de la oficina.",
+  "Nenhuma conversa parada agora.": "Ninguna conversación parada ahora.",
+  "Conversas paradas": "Conversaciones paradas",
+  "Cada conversa aberta no Claude vira um agente, mesmo parada. Limpe as ociosas: elas voltam quando trabalharem de novo.": "Cada conversación abierta en Claude se vuelve un agente, aunque esté parada. Limpia las ociosas: vuelven cuando trabajen de nuevo.",
+  "Salas limpas: não deu para salvar ({0}).": "Salas limpiadas: no se pudo guardar ({0}).",
   "Fechar sem ligar a demonstração": "Cerrar sin activar la demostración",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "La demanda de abajo está concluida:",
@@ -368,6 +382,13 @@ export const ECONOMY_ES: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_FR: Readonly<Record<string, string>> = {
+  "Limpar conversas paradas": "Nettoyer les conversations inactives",
+  "Tira do escritório os agentes ociosos; cada um volta sozinho quando a conversa dele trabalhar de novo": "Retire les agents inactifs du bureau ; chacun revient tout seul quand sa conversation travaille à nouveau",
+  "{0} conversa(s) parada(s) saíram do escritório.": "{0} conversation(s) inactive(s) ont quitté le bureau.",
+  "Nenhuma conversa parada agora.": "Aucune conversation inactive pour le moment.",
+  "Conversas paradas": "Conversations inactives",
+  "Cada conversa aberta no Claude vira um agente, mesmo parada. Limpe as ociosas: elas voltam quando trabalharem de novo.": "Chaque conversation ouverte dans Claude devient un agent, même inactive. Nettoyez les inactives : elles reviennent quand elles travaillent à nouveau.",
+  "Salas limpas: não deu para salvar ({0}).": "Salles nettoyées : impossible d'enregistrer ({0}).",
   "Fechar sem ligar a demonstração": "Fermer sans activer la démonstration",
   "1x": "1x",
   "A demanda abaixo foi concluída:": "La demande ci-dessous est terminée :",
