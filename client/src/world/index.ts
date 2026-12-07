@@ -1,5 +1,6 @@
 // Mundo do escritório: liga a simulação (sim/), o desenho (render/), a câmera e a entrada,
 // e implementa o contrato WorldApi consumido pela UI.
+import { withResidents } from './residents';
 import * as artModule from '../art';
 import { TILE, type ArtModule } from '../art/api';
 import type { OfficeStore } from '../net/store';
@@ -312,7 +313,8 @@ export function createWorld(canvas: HTMLCanvasElement, store: OfficeStore, o: Cr
       if (playback) sim.applySnapshot(mapper.map(rebaseSnapshot(snap, worldNow - snap.serverTime), worldNow), worldNow);
       else {
         const mapped = mapper.map(snap, Date.now());
-        sim.applySnapshot(mapped, Date.now());
+        // moradores (só a vida social): entram depois das demandas, que nunca vão para eles
+        sim.applySnapshot(visitMode || project ? mapped : withResidents(mapped), Date.now());
         if (!visitMode && managerClaimCbs.size) {
           const claims = pendingClaims(mapped, (id) => mapper.workType(id));
           if (claims.length) managerClaimCbs.forEach((cb) => cb(claims));

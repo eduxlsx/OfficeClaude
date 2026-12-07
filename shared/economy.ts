@@ -9,17 +9,17 @@ import type { TraitId } from './world/traits';
 /** Preços por hora (moedas). */
 export const BILL_RATES = {
   /** Energia fixa do prédio (recepção, copa, corredor). */
-  energyBase: 2,
+  energyBase: 4,
   /** Energia por sala aberta (inclui a do Gestor e a de reuniões). */
-  energyRoom: 1,
+  energyRoom: 2.5,
   /** Energia por móvel comprado posto numa sala (luminárias, telas, frigobar...). */
-  energyItem: 0.05,
+  energyItem: 0.12,
   /** Sem ninguém trabalhando (luzes baixas): fração da energia. */
-  standby: 0.3,
+  standby: 0.45,
   /** Copa por agente principal presente: café, água e lanche. */
-  coffee: 1,
-  water: 0.3,
-  snack: 0.7,
+  coffee: 2,
+  water: 0.6,
+  snack: 1.5,
   /** Subagente consome metade. */
   subShare: 0.5,
 } as const;
@@ -75,7 +75,7 @@ export const LEDGER_MAX = 120;
 // ------------------------------------------------------------------------------------------------ venda
 
 /** Vender um móvel do inventário devolve esta fração do preço. */
-export const SELL_FACTOR = 0.5;
+export const SELL_FACTOR = 0.35;
 
 export function sellPrice(price: number): number {
   return Math.max(1, Math.floor(price * SELL_FACTOR));
@@ -139,9 +139,9 @@ export const CELEBRATE_MS = 30 * 60_000;
 /** Trabalho seguido há pelo menos isto: o Gestor passa para motivar a equipe. */
 export const MOTIVATE_MS = 20 * 60_000;
 /** Bônus em moedas: demanda concluída e comemoração de projeto longo. */
-export const BONUS = { demandDone: 15, celebrate: 20 } as const;
+export const BONUS = { demandDone: 10, celebrate: 12 } as const;
 /** A festa da comemoração (refrigerante, salgado e suco) sai da copa. */
-export const PARTY_COST = 6;
+export const PARTY_COST = 15;
 
 export function clampMood(m: number): number {
   return Math.max(MOOD.min, Math.min(MOOD.max, Math.round(m * 100) / 100));
@@ -150,8 +150,8 @@ export function clampMood(m: number): number {
 /** Fator das moedas pelo humor: 1 com humor bom, até 0,5 estressado. */
 export function moodFactor(m: number): number {
   if (m >= MOOD.good) return 1;
-  if (m <= 10) return 0.5;
-  return round2(0.5 + ((m - 10) / (MOOD.good - 10)) * 0.5);
+  if (m <= 10) return 0.35;
+  return round2(0.35 + ((m - 10) / (MOOD.good - 10)) * 0.65);
 }
 
 /** Conforto 0..1: móveis de decoração/plantas por sala (3 por sala = 1). */
@@ -169,7 +169,7 @@ export const LOAN_LIMITS = {
   maxRate: 40,
   maxInstallments: 6,
   /** Acréscimo por parcela além da primeira (pontos percentuais). */
-  perInstallment: 3,
+  perInstallment: 5,
   /** Uma parcela a cada... */
   periodMs: 24 * 60 * 60_000,
   /** Empréstimos abertos ao mesmo tempo (os dois lados). */

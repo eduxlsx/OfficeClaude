@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  AREA_TYPES, areaItems, catalogItem, newId, OFFICE_LIMITS, OFFICE_MODES, ownedItems, parseItems, parseOffice,
+  AREA_TYPES, areaItems, catalogItem, MAX_RESIDENTS, newId, OFFICE_LIMITS, OFFICE_MODES, ownedItems, parseItems, parseOffice,
   type AreaType, type OfficeArea, type OfficeLayout, type OfficeMode, type PlacedItem,
 } from '../../shared/office';
 import {
@@ -21,6 +21,9 @@ import {
   type BillKind, type LedgerEntry, type LedgerKind,
 } from '../../shared/economy';
 import { tr } from '../../shared/i18n';
+import { randomBytes } from 'node:crypto';
+import { pickName } from '../../shared/names';
+import { parseCharacterName } from '../../shared/appearance';
 import { errMsg, log } from '../log';
 
 /** O que o serviço precisa das estatísticas do dia (DayStatsService). */
@@ -524,6 +527,28 @@ export class OfficeService {
         if (have > 1) L.inventory[c.sku] = have - 1;
         else delete L.inventory[c.sku];
         this.post('sale', sellPrice(c.price), { ref: c.sku });
+        break;
+      }
+      case 'addResident': {
+        const list = L.residents ?? [];
+        if (list.length >= MAX_RESIDENTS) throw new OfficeError(400, tr('o escritório já tem {0} moradores', [MAX_RESIDENTS]));
+        const id = `r_${randomBytes(4).toString('hex')}`;
+        const used = new Set(list.map((x) => x.name));
+        const picked = pickName(id, used);
+        const look = r.look === 'f' || r.look === 'm' ? r.look : picked.look;
+        let name = picked.name;
+        if (r.name !== undefined && r.name !== '') {
+          const n = parseCharacterName(r.name);
+          if (!n) throw new OfficeError(400, tr('nome inválido'));
+          name = n;
+        }
+        L.residents = [...list, { id, name, look, seed: randomBytes(4).readUInt32LE(0), since: Date.now() }];
+        break;
+      }
+      case 'removeResident': {
+        const list = L.residents ?? [];
+        if (!list.some((x) => x.id === r.id)) throw new OfficeError(404, tr('morador não encontrado'));
+        L.residents = list.filter((x) => x.id !== r.id);
         break;
       }
       case 'pin': {

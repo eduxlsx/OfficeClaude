@@ -2,6 +2,7 @@
 // Código puro, usado pelo servidor (valida e grava <dataDir>/office.json) e pela página (desenha e edita).
 // Nada daqui vai para a rede do OfficeClaude.
 import type { WorkType } from './worktype';
+import { parseCharacterName } from './appearance';
 
 export type { WorkType } from './worktype';
 
@@ -63,6 +64,42 @@ export interface OfficeLayout {
   manager: OfficeArea;
   /** A sala de reuniões chique (type 'meeting', id MEETING_AREA_ID): fixa como a do Gestor, sem agentes fixos. */
   meeting: OfficeArea;
+  /**
+   * Moradores: personagens que vivem no escritório só para a vida social (sem sessão, sem trabalho). Desenhados só pela
+   * página deste computador: não são agentes, não rendem moedas, não pagam contas e não entram no resumo da rede.
+   */
+  residents?: OfficeResident[];
+}
+
+export interface OfficeResident {
+  /** "r_" + 8 hex. */
+  id: string;
+  name: string;
+  look: 'f' | 'm';
+  /** Semente da aparência e da personalidade. */
+  seed: number;
+  /** Epoch ms de quando chegou. */
+  since: number;
+}
+
+export const RESIDENT_ID_RE = /^r_[0-9a-f]{8}$/;
+/** Moradores ao mesmo tempo. */
+export const MAX_RESIDENTS = 8;
+
+function parseResidents(raw: unknown): OfficeResident[] {
+  if (!Array.isArray(raw)) return [];
+  const out: OfficeResident[] = [];
+  for (const x of raw.slice(0, MAX_RESIDENTS)) {
+    if (!x || typeof x !== 'object') continue;
+    const r = x as Record<string, unknown>;
+    const name = parseCharacterName(r.name);
+    if (typeof r.id !== 'string' || !RESIDENT_ID_RE.test(r.id) || !name || out.some((o) => o.id === r.id)) continue;
+    if (r.look !== 'f' && r.look !== 'm') continue;
+    if (!Number.isInteger(r.seed) || (r.seed as number) < 0 || (r.seed as number) > 0xffffffff) continue;
+    const since = Number.isFinite(r.since) && (r.since as number) > 0 ? (r.since as number) : 0;
+    out.push({ id: r.id, name, look: r.look, seed: r.seed as number, since });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ catálogo
@@ -98,64 +135,64 @@ const POSTER = ['code', 'coffee', 'rocket', 'cat', 'bug', 'ship_it'] as const;
 
 export const CATALOG: readonly CatalogItem[] = [
   // mesas de trabalho (mesa + cadeira, 2x2): 'down' = de frente para a câmera, 'up' = de costas
-  { sku: 'workstation', name: 'Mesa de trabalho', category: 'desks', mount: 'floor', w: 2, h: 2, price: 40, level: 1, variants: WOOD, dirs: ['down', 'up'], seats: 1, desk: true },
-  { sku: 'workstation_color', name: 'Mesa com cadeira colorida', category: 'desks', mount: 'floor', w: 2, h: 2, price: 60, level: 3, variants: CHAIR, dirs: ['down', 'up'], seats: 1, desk: true },
+  { sku: 'workstation', name: 'Mesa de trabalho', category: 'desks', mount: 'floor', w: 2, h: 2, price: 100, level: 1, variants: WOOD, dirs: ['down', 'up'], seats: 1, desk: true },
+  { sku: 'workstation_color', name: 'Mesa com cadeira colorida', category: 'desks', mount: 'floor', w: 2, h: 2, price: 150, level: 3, variants: CHAIR, dirs: ['down', 'up'], seats: 1, desk: true },
   // assentos
-  { sku: 'stool', name: 'Banqueta', category: 'seats', mount: 'floor', w: 1, h: 1, price: 10, level: 1, seats: 1 },
-  { sku: 'armchair', name: 'Poltrona', category: 'seats', mount: 'floor', w: 1, h: 1, price: 30, level: 2, dirs: ['down', 'up', 'left', 'right'], seats: 1 },
-  { sku: 'beanbag', name: 'Puff', category: 'seats', mount: 'floor', w: 1, h: 1, price: 20, level: 2, variants: BEAN, seats: 1 },
-  { sku: 'sofa', name: 'Sofá', category: 'seats', mount: 'floor', w: 3, h: 1, price: 80, level: 4, dirs: ['down', 'up'], seats: 3 },
-  { sku: 'bench', name: 'Banco', category: 'seats', mount: 'floor', w: 2, h: 1, price: 25, level: 3, seats: 2 },
+  { sku: 'stool', name: 'Banqueta', category: 'seats', mount: 'floor', w: 1, h: 1, price: 25, level: 1, seats: 1 },
+  { sku: 'armchair', name: 'Poltrona', category: 'seats', mount: 'floor', w: 1, h: 1, price: 75, level: 2, dirs: ['down', 'up', 'left', 'right'], seats: 1 },
+  { sku: 'beanbag', name: 'Puff', category: 'seats', mount: 'floor', w: 1, h: 1, price: 50, level: 2, variants: BEAN, seats: 1 },
+  { sku: 'sofa', name: 'Sofá', category: 'seats', mount: 'floor', w: 3, h: 1, price: 200, level: 4, dirs: ['down', 'up'], seats: 3 },
+  { sku: 'bench', name: 'Banco', category: 'seats', mount: 'floor', w: 2, h: 1, price: 60, level: 3, seats: 2 },
   // mesas de apoio
-  { sku: 'meeting_table', name: 'Mesa de reunião', category: 'tables', mount: 'floor', w: 3, h: 2, price: 70, level: 2 },
-  { sku: 'cafe_table', name: 'Mesinha redonda', category: 'tables', mount: 'floor', w: 1, h: 1, price: 15, level: 1 },
-  { sku: 'coffee_table', name: 'Mesa de centro', category: 'tables', mount: 'floor', w: 2, h: 1, price: 25, level: 2 },
-  { sku: 'pingpong_table', name: 'Mesa de ping-pong', category: 'tables', mount: 'floor', w: 3, h: 2, price: 150, level: 8 },
+  { sku: 'meeting_table', name: 'Mesa de reunião', category: 'tables', mount: 'floor', w: 3, h: 2, price: 175, level: 2 },
+  { sku: 'cafe_table', name: 'Mesinha redonda', category: 'tables', mount: 'floor', w: 1, h: 1, price: 40, level: 1 },
+  { sku: 'coffee_table', name: 'Mesa de centro', category: 'tables', mount: 'floor', w: 2, h: 1, price: 60, level: 2 },
+  { sku: 'pingpong_table', name: 'Mesa de ping-pong', category: 'tables', mount: 'floor', w: 3, h: 2, price: 375, level: 8 },
   // decoração
-  { sku: 'bookshelf', name: 'Estante', category: 'decor', mount: 'floor', w: 2, h: 1, price: 30, level: 1 },
-  { sku: 'binder_shelf', name: 'Estante de pastas', category: 'decor', mount: 'floor', w: 1, h: 1, price: 15, level: 1 },
-  { sku: 'filing_cabinet', name: 'Arquivo', category: 'decor', mount: 'floor', w: 1, h: 1, price: 15, level: 1 },
-  { sku: 'printer', name: 'Impressora', category: 'decor', mount: 'floor', w: 1, h: 1, price: 25, level: 1 },
-  { sku: 'trash_bin', name: 'Lixeira', category: 'decor', mount: 'floor', w: 1, h: 1, price: 5, level: 1 },
-  { sku: 'floor_lamp', name: 'Luminária de chão', category: 'decor', mount: 'floor', w: 1, h: 1, price: 20, level: 1 },
-  { sku: 'water_cooler', name: 'Bebedouro', category: 'decor', mount: 'floor', w: 1, h: 1, price: 30, level: 2 },
-  { sku: 'vending_machine', name: 'Máquina de lanches', category: 'decor', mount: 'floor', w: 1, h: 1, price: 90, level: 6 },
-  { sku: 'arcade', name: 'Fliperama', category: 'decor', mount: 'floor', w: 1, h: 1, price: 120, level: 7 },
-  { sku: 'glass_partition', name: 'Divisória de vidro', category: 'decor', mount: 'floor', w: 1, h: 1, price: 10, level: 3, variants: ['h', 'v', 'end'] },
+  { sku: 'bookshelf', name: 'Estante', category: 'decor', mount: 'floor', w: 2, h: 1, price: 75, level: 1 },
+  { sku: 'binder_shelf', name: 'Estante de pastas', category: 'decor', mount: 'floor', w: 1, h: 1, price: 40, level: 1 },
+  { sku: 'filing_cabinet', name: 'Arquivo', category: 'decor', mount: 'floor', w: 1, h: 1, price: 40, level: 1 },
+  { sku: 'printer', name: 'Impressora', category: 'decor', mount: 'floor', w: 1, h: 1, price: 60, level: 1 },
+  { sku: 'trash_bin', name: 'Lixeira', category: 'decor', mount: 'floor', w: 1, h: 1, price: 10, level: 1 },
+  { sku: 'floor_lamp', name: 'Luminária de chão', category: 'decor', mount: 'floor', w: 1, h: 1, price: 50, level: 1 },
+  { sku: 'water_cooler', name: 'Bebedouro', category: 'decor', mount: 'floor', w: 1, h: 1, price: 75, level: 2 },
+  { sku: 'vending_machine', name: 'Máquina de lanches', category: 'decor', mount: 'floor', w: 1, h: 1, price: 225, level: 6 },
+  { sku: 'arcade', name: 'Fliperama', category: 'decor', mount: 'floor', w: 1, h: 1, price: 300, level: 7 },
+  { sku: 'glass_partition', name: 'Divisória de vidro', category: 'decor', mount: 'floor', w: 1, h: 1, price: 25, level: 3, variants: ['h', 'v', 'end'] },
   // plantas
-  { sku: 'plant_small', name: 'Vaso pequeno', category: 'plants', mount: 'floor', w: 1, h: 1, price: 8, level: 1, variants: PLANT_SMALL },
-  { sku: 'plant_tall', name: 'Planta alta', category: 'plants', mount: 'floor', w: 1, h: 1, price: 15, level: 1, variants: PLANT_TALL },
+  { sku: 'plant_small', name: 'Vaso pequeno', category: 'plants', mount: 'floor', w: 1, h: 1, price: 20, level: 1, variants: PLANT_SMALL },
+  { sku: 'plant_tall', name: 'Planta alta', category: 'plants', mount: 'floor', w: 1, h: 1, price: 40, level: 1, variants: PLANT_TALL },
   // parede
-  { sku: 'poster', name: 'Pôster', category: 'wall', mount: 'wall', w: 1, h: 0, price: 10, level: 1, variants: POSTER },
-  { sku: 'clock', name: 'Relógio', category: 'wall', mount: 'wall', w: 1, h: 0, price: 10, level: 1 },
-  { sku: 'window', name: 'Janela', category: 'wall', mount: 'wall', w: 2, h: 0, price: 30, level: 2 },
-  { sku: 'painting', name: 'Quadro', category: 'wall', mount: 'wall', w: 2, h: 0, price: 35, level: 3 },
-  { sku: 'shelf_wall', name: 'Prateleira de parede', category: 'wall', mount: 'wall', w: 2, h: 0, price: 20, level: 2 },
-  { sku: 'tv', name: 'TV de parede', category: 'wall', mount: 'wall', w: 2, h: 0, price: 60, level: 5 },
+  { sku: 'poster', name: 'Pôster', category: 'wall', mount: 'wall', w: 1, h: 0, price: 25, level: 1, variants: POSTER },
+  { sku: 'clock', name: 'Relógio', category: 'wall', mount: 'wall', w: 1, h: 0, price: 25, level: 1 },
+  { sku: 'window', name: 'Janela', category: 'wall', mount: 'wall', w: 2, h: 0, price: 75, level: 2 },
+  { sku: 'painting', name: 'Quadro', category: 'wall', mount: 'wall', w: 2, h: 0, price: 90, level: 3 },
+  { sku: 'shelf_wall', name: 'Prateleira de parede', category: 'wall', mount: 'wall', w: 2, h: 0, price: 50, level: 2 },
+  { sku: 'tv', name: 'TV de parede', category: 'wall', mount: 'wall', w: 2, h: 0, price: 150, level: 5 },
   // sala de vídeo
-  { sku: 'camera_tripod', name: 'Câmera no tripé', category: 'video', mount: 'floor', w: 1, h: 1, price: 45, level: 5 },
-  { sku: 'ring_light', name: 'Ring light', category: 'video', mount: 'floor', w: 1, h: 1, price: 35, level: 5 },
-  { sku: 'mic_stand', name: 'Microfone', category: 'video', mount: 'floor', w: 1, h: 1, price: 25, level: 5 },
-  { sku: 'green_screen', name: 'Fundo verde', category: 'video', mount: 'wall', w: 3, h: 0, price: 50, level: 5 },
+  { sku: 'camera_tripod', name: 'Câmera no tripé', category: 'video', mount: 'floor', w: 1, h: 1, price: 110, level: 5 },
+  { sku: 'ring_light', name: 'Ring light', category: 'video', mount: 'floor', w: 1, h: 1, price: 90, level: 5 },
+  { sku: 'mic_stand', name: 'Microfone', category: 'video', mount: 'floor', w: 1, h: 1, price: 60, level: 5 },
+  { sku: 'green_screen', name: 'Fundo verde', category: 'video', mount: 'wall', w: 3, h: 0, price: 125, level: 5 },
   // sala de design
-  { sku: 'easel', name: 'Cavalete', category: 'design', mount: 'floor', w: 1, h: 1, price: 30, level: 3 },
-  { sku: 'swatch_rack', name: 'Mostruário de cores', category: 'design', mount: 'floor', w: 1, h: 1, price: 25, level: 3 },
-  { sku: 'mood_board', name: 'Mural de referências', category: 'design', mount: 'wall', w: 2, h: 0, price: 30, level: 3 },
+  { sku: 'easel', name: 'Cavalete', category: 'design', mount: 'floor', w: 1, h: 1, price: 75, level: 3 },
+  { sku: 'swatch_rack', name: 'Mostruário de cores', category: 'design', mount: 'floor', w: 1, h: 1, price: 60, level: 3 },
+  { sku: 'mood_board', name: 'Mural de referências', category: 'design', mount: 'wall', w: 2, h: 0, price: 75, level: 3 },
   // sala de redação
-  { sku: 'bookshelf_tall', name: 'Estante alta', category: 'writing', mount: 'floor', w: 1, h: 1, price: 25, level: 2 },
-  { sku: 'typewriter_table', name: 'Máquina de escrever', category: 'writing', mount: 'floor', w: 1, h: 1, price: 30, level: 2 },
-  { sku: 'notes_wall', name: 'Quadro de notas', category: 'writing', mount: 'wall', w: 2, h: 0, price: 20, level: 2 },
+  { sku: 'bookshelf_tall', name: 'Estante alta', category: 'writing', mount: 'floor', w: 1, h: 1, price: 60, level: 2 },
+  { sku: 'typewriter_table', name: 'Máquina de escrever', category: 'writing', mount: 'floor', w: 1, h: 1, price: 75, level: 2 },
+  { sku: 'notes_wall', name: 'Quadro de notas', category: 'writing', mount: 'wall', w: 2, h: 0, price: 50, level: 2 },
   // sala de código
-  { sku: 'server_rack', name: 'Rack de servidores', category: 'code', mount: 'floor', w: 1, h: 1, price: 50, level: 1 },
+  { sku: 'server_rack', name: 'Rack de servidores', category: 'code', mount: 'floor', w: 1, h: 1, price: 125, level: 1 },
   // sala do Gestor
-  { sku: 'exec_desk', name: 'Mesa executiva', category: 'manager', mount: 'floor', w: 2, h: 2, price: 120, level: 2, variants: WOOD, dirs: ['down', 'up'], seats: 1, desk: true },
-  { sku: 'leather_armchair', name: 'Poltrona de couro', category: 'manager', mount: 'floor', w: 1, h: 1, price: 60, level: 2, dirs: ['up', 'down', 'left', 'right'], seats: 1 },
-  { sku: 'aquarium', name: 'Aquário', category: 'manager', mount: 'floor', w: 2, h: 1, price: 150, level: 4 },
-  { sku: 'trophy_case', name: 'Estante de troféus', category: 'manager', mount: 'floor', w: 1, h: 1, price: 90, level: 3 },
-  { sku: 'globe', name: 'Globo', category: 'manager', mount: 'floor', w: 1, h: 1, price: 45, level: 2 },
-  { sku: 'minibar', name: 'Frigobar', category: 'manager', mount: 'floor', w: 1, h: 1, price: 70, level: 3 },
-  { sku: 'art_frame', name: 'Quadro de arte', category: 'manager', mount: 'wall', w: 2, h: 0, price: 80, level: 5 },
-  { sku: 'conference_table', name: 'Mesa de reunião comprida', category: 'meeting', mount: 'floor', w: 5, h: 2, price: 220, level: 3 },
+  { sku: 'exec_desk', name: 'Mesa executiva', category: 'manager', mount: 'floor', w: 2, h: 2, price: 300, level: 2, variants: WOOD, dirs: ['down', 'up'], seats: 1, desk: true },
+  { sku: 'leather_armchair', name: 'Poltrona de couro', category: 'manager', mount: 'floor', w: 1, h: 1, price: 150, level: 2, dirs: ['up', 'down', 'left', 'right'], seats: 1 },
+  { sku: 'aquarium', name: 'Aquário', category: 'manager', mount: 'floor', w: 2, h: 1, price: 375, level: 4 },
+  { sku: 'trophy_case', name: 'Estante de troféus', category: 'manager', mount: 'floor', w: 1, h: 1, price: 225, level: 3 },
+  { sku: 'globe', name: 'Globo', category: 'manager', mount: 'floor', w: 1, h: 1, price: 110, level: 2 },
+  { sku: 'minibar', name: 'Frigobar', category: 'manager', mount: 'floor', w: 1, h: 1, price: 175, level: 3 },
+  { sku: 'art_frame', name: 'Quadro de arte', category: 'manager', mount: 'wall', w: 2, h: 0, price: 200, level: 5 },
+  { sku: 'conference_table', name: 'Mesa de reunião comprida', category: 'meeting', mount: 'floor', w: 5, h: 2, price: 550, level: 3 },
 ];
 
 const BY_SKU = new Map(CATALOG.map((c) => [c.sku, c]));
@@ -556,7 +593,17 @@ export function parseOffice(raw: unknown): OfficeLayout {
       if (catalogItem(sku) && Number.isInteger(n) && (n as number) > 0) inventory[sku] = Math.min(n as number, OFFICE_LIMITS.inventoryEach);
     }
   }
-  return { v: 1, mode, areas: areas.length ? areas : base.areas, pins, inventory, manager: parseFixedArea(r.manager, 'manager'), meeting: parseFixedArea(r.meeting, 'meeting') };
+  const residents = parseResidents(r.residents);
+  return {
+    v: 1,
+    mode,
+    areas: areas.length ? areas : base.areas,
+    pins,
+    inventory,
+    manager: parseFixedArea(r.manager, 'manager'),
+    meeting: parseFixedArea(r.meeting, 'meeting'),
+    ...(residents.length ? { residents } : {}),
+  };
 }
 
 /** Id novo (prefixo + 10 caracteres base36). */

@@ -1,9 +1,17 @@
 {
   "name": "officeclaude",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "Escritório virtual em pixel art que mostra, em tempo real, o que seus agentes do Claude Code e do Codex estão fazendo, com uma rede local onde cada escritório aparece para os colegas. Baseado no Habblaud (MIT).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eduxlsx/OfficeClaude.git"
+  },
+  "homepage": "https://github.com/eduxlsx/OfficeClaude#readme",
+  "bugs": {
+    "url": "https://github.com/eduxlsx/OfficeClaude/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.12"

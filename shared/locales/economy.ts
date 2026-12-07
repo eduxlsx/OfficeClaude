@@ -4,6 +4,18 @@
 // exatamente como em tr()); entra no fim de cada dicionário.
 
 export const ECONOMY_EN: Readonly<Record<string, string>> = {
+  "Moradores ({0} de {1})": "Residents ({0} of {1})",
+  "Personagens que vivem no escritório mesmo sem sessões: jogam, conversam e tomam café com a equipe. Não trabalham, não rendem moedas e não aparecem para os colegas da rede.": "Characters who live in the office even without sessions: they play, chat and have coffee with the team. They don't work, don't earn coins and don't show up for your network colleagues.",
+  "{0} sai do escritório": "{0} leaves the office",
+  "{0} saiu do escritório.": "{0} left the office.",
+  "Nome (opcional)": "Name (optional)",
+  "Nome do morador": "Resident's name",
+  "Adicionar morador": "Add resident",
+  "Morador novo no escritório!": "New resident in the office!",
+  "Morador do escritório": "Office resident",
+  "o escritório já tem {0} moradores": "the office already has {0} residents",
+  "nome inválido": "invalid name",
+  "morador não encontrado": "resident not found",
   "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Remove {0} from the office (comes back when the conversation does something new)",
   "Tirar {0} do escritório": "Remove {0} from the office",
   "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Remove the agents of {0} from the office (they come back when the conversation does something new)",
@@ -197,6 +209,18 @@ export const ECONOMY_EN: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_ES: Readonly<Record<string, string>> = {
+  "Moradores ({0} de {1})": "Residentes ({0} de {1})",
+  "Personagens que vivem no escritório mesmo sem sessões: jogam, conversam e tomam café com a equipe. Não trabalham, não rendem moedas e não aparecem para os colegas da rede.": "Personajes que viven en la oficina aunque no haya sesiones: juegan, conversan y toman café con el equipo. No trabajan, no rinden monedas y no aparecen para los colegas de la red.",
+  "{0} sai do escritório": "{0} sale de la oficina",
+  "{0} saiu do escritório.": "{0} salió de la oficina.",
+  "Nome (opcional)": "Nombre (opcional)",
+  "Nome do morador": "Nombre del residente",
+  "Adicionar morador": "Añadir residente",
+  "Morador novo no escritório!": "¡Residente nuevo en la oficina!",
+  "Morador do escritório": "Residente de la oficina",
+  "o escritório já tem {0} moradores": "la oficina ya tiene {0} residentes",
+  "nome inválido": "nombre inválido",
+  "morador não encontrado": "residente no encontrado",
   "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Sacar a {0} de la oficina (vuelve cuando la conversación haga algo nuevo)",
   "Tirar {0} do escritório": "Sacar a {0} de la oficina",
   "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Sacar a los agentes de {0} de la oficina (vuelven cuando la conversación haga algo nuevo)",
@@ -390,6 +414,18 @@ export const ECONOMY_ES: Readonly<Record<string, string>> = {
 };
 
 export const ECONOMY_FR: Readonly<Record<string, string>> = {
+  "Moradores ({0} de {1})": "Résidents ({0} sur {1})",
+  "Personagens que vivem no escritório mesmo sem sessões: jogam, conversam e tomam café com a equipe. Não trabalham, não rendem moedas e não aparecem para os colegas da rede.": "Des personnages qui vivent au bureau même sans sessions : ils jouent, discutent et prennent un café avec l'équipe. Ils ne travaillent pas, ne rapportent pas de pièces et n'apparaissent pas chez vos collègues du réseau.",
+  "{0} sai do escritório": "{0} quitte le bureau",
+  "{0} saiu do escritório.": "{0} a quitté le bureau.",
+  "Nome (opcional)": "Nom (facultatif)",
+  "Nome do morador": "Nom du résident",
+  "Adicionar morador": "Ajouter un résident",
+  "Morador novo no escritório!": "Nouveau résident au bureau !",
+  "Morador do escritório": "Résident du bureau",
+  "o escritório já tem {0} moradores": "le bureau a déjà {0} résidents",
+  "nome inválido": "nom invalide",
+  "morador não encontrado": "résident introuvable",
   "Tirar {0} do escritório (volta quando a conversa fizer algo novo)": "Retirer {0} du bureau (revient quand la conversation fait quelque chose de nouveau)",
   "Tirar {0} do escritório": "Retirer {0} du bureau",
   "Tirar os agentes de {0} do escritório (voltam quando a conversa fizer algo novo)": "Retirer les agents de {0} du bureau (ils reviennent quand la conversation fait quelque chose de nouveau)",

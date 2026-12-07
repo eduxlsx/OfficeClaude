@@ -11203,6 +11203,30 @@ html.is-replay #world {
 .ui-office__clear {
   margin: 0 16px 8px;
 }
+.ui-office__residents {
+  list-style: none;
+  margin: 0 16px 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ui-office__resident {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ui-office__resident > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ui-office__resident-add {
+  display: flex;
+  gap: 6px;
+}
+.ui-office__resident-add > .ui-input {
+  flex: 1;
+  min-width: 0;
+}
 .ui-bank__bills,
 .ui-bank__ledger,
 .ui-bank__loans {

@@ -28,14 +28,14 @@ export interface DayWork {
 }
 
 export const REWARDS = {
-  task: { xp: 10, coins: 10 },
-  prompt: { xp: 4, coins: 3 },
-  subagent: { xp: 8, coins: 6 },
+  task: { xp: 10, coins: 6 },
+  prompt: { xp: 4, coins: 2 },
+  subagent: { xp: 8, coins: 4 },
   /** A cada 10 chamadas de ferramenta. */
   tools10: { xp: 1, coins: 1 },
   /** Primeiro uso do dia, mais o bônus por dia seguido (até 7). */
-  day: { xp: 20, coins: 15 },
-  streakEach: { xp: 5, coins: 5 },
+  day: { xp: 20, coins: 10 },
+  streakEach: { xp: 5, coins: 3 },
   streakMax: 7,
 } as const;
 
@@ -66,7 +66,7 @@ export function creditFor(now: DayWork, done: DayWork | undefined, streak: numbe
 /** Nível que libera cada tipo de sala. */
 export const AREA_TYPE_LEVEL: Readonly<Record<AreaType, number>> = { code: 1, general: 1, writing: 2, design: 3, video: 5, manager: 1, meeting: 1 };
 /** Preço de abrir uma sala nova de cada tipo. */
-export const AREA_TYPE_PRICE: Readonly<Record<AreaType, number>> = { code: 120, general: 100, writing: 150, design: 200, video: 300, manager: 0, meeting: 0 };
+export const AREA_TYPE_PRICE: Readonly<Record<AreaType, number>> = { code: 300, general: 250, writing: 400, design: 550, video: 800, manager: 0, meeting: 0 };
 /** Nível que libera cada modo do escritório. */
 export const MODE_LEVEL: Readonly<Record<OfficeMode, number>> = { typed: 1, project: 1, open: 4 };
 /** Quantas salas o escritório pode ter em cada nível (lotes do prédio). */
@@ -81,7 +81,7 @@ export function maxAreas(level: number): number {
 }
 /** Sala dupla (expansão): nível e preço. */
 export const EXPAND_LEVEL = 8;
-export const EXPAND_PRICE = 400;
+export const EXPAND_PRICE = 1000;
 
 /** O que vem a seguir: próximas liberações, para o aviso de nível novo e a barra do topo. */
 export interface Unlock {

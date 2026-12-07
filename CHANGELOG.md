@@ -11,7 +11,31 @@ nova e o commit ganha a tag `vX.Y.Z`.
 
 ## [Não lançado]
 
+## [2.3.1] - 2026-12-07
+
+### Adicionado
+
+- **Moradores do escritório.** No painel **Escritório**, aba Salas, **Adicionar morador** (até 8, com nome escolhido
+  ou sorteado): personagens que vivem no escritório mesmo sem sessões abertas, só para a vida social — jogam, conversam,
+  tomam café e veem TV com a equipe. Não trabalham, não recebem demandas, não rendem moedas, não pagam contas, não
+  aparecem na lista lateral e não entram no resumo da rede.
+
+### Alterado
+
+- **Repositório no GitHub.** O `package.json` aponta para `eduxlsx/OfficeClaude`, o que liga o aviso de versão nova
+  (consulta só os lançamentos desse repositório).
+- **Economia mais difícil.** Móveis 2,5x mais caros, salas novas e sala dupla mais caras (código 300, geral 250,
+  redação 400, design 550, vídeo 800, sala dupla 1.000); o trabalho rende menos moedas (tarefa 6, pedido 2, subagente 4,
+  primeiro uso do dia 10, +3 por dia seguido); as contas de energia e da copa custam cerca do dobro; vender um móvel
+  devolve 35% do preço; o mau humor pode cortar o rendimento até 35%; cada parcela extra de um empréstimo acrescenta
+  5%; os bônus de demanda concluída e de comemoração caíram (10 e 12) e a festa ficou mais cara (15).
+
 ## [2.3.0] - 2026-12-07
+
+### Adicionado
+
+- **X na lista lateral.** Com o mouse em cima, cada agente e cada sala da lista ganham um **X** que tira do escritório
+  aquele agente (ou todos da sala), mesmo que ainda não esteja ocioso; ele volta quando a conversa fizer algo novo.
 
 ## [2.2.0] - 2026-12-07
 
@@ -21,8 +45,6 @@ nova e o commit ganha a tag `vX.Y.Z`.
   virava uma sala que não fechava. No painel **Escritório**, aba Salas, o botão **Limpar conversas paradas** tira do
   escritório os agentes ociosos (continua valendo depois de reiniciar); cada um volta sozinho quando a conversa dele
   trabalhar de novo ou precisar de você.
-- **X na lista lateral.** Com o mouse em cima, cada agente e cada sala da lista ganham um **X** que tira do escritório
-  aquele agente (ou todos da sala), mesmo que ainda não esteja ocioso; ele volta quando a conversa fizer algo novo.
 
 ## [2.1.0] - 2026-12-07
 

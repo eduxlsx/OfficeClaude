@@ -106,9 +106,9 @@ describe('progress', () => {
   it('crédito só do delta, sem descontar quando um contador volta', () => {
     const now = { tasks: 5, prompts: 10, subagents: 2, toolCalls: 95, active: true };
     const first = creditFor(now, undefined, 1);
-    expect(first).toEqual({ xp: 50 + 40 + 16 + 9 + 20, coins: 50 + 30 + 12 + 9 + 15 });
+    expect(first).toEqual({ xp: 50 + 40 + 16 + 9 + 20, coins: 30 + 20 + 8 + 9 + 10 });
     expect(creditFor(now, now, 1)).toEqual({ xp: 0, coins: 0 });
-    expect(creditFor({ ...now, tasks: 6, toolCalls: 101 }, now, 1)).toEqual({ xp: 11, coins: 11 });
+    expect(creditFor({ ...now, tasks: 6, toolCalls: 101 }, now, 1)).toEqual({ xp: 11, coins: 7 });
     expect(creditFor({ ...now, tasks: 1 }, now, 1)).toEqual({ xp: 0, coins: 0 });
     // sequência de dias: bônus a partir do 2º dia, até 7
     expect(creditFor({ ...now, tasks: 0, prompts: 0, subagents: 0, toolCalls: 0 }, undefined, 3).xp).toBe(30);

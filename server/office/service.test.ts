@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { defaultItems } from '../../shared/office';
+import { catalogItem, defaultItems, defaultOffice, parseOffice } from '../../shared/office';
 import { xpForLevel } from '../../shared/progress';
 import { OfficeError, OfficeService, type StatsReader } from './service';
 
@@ -64,7 +64,7 @@ describe('OfficeService', () => {
     rich(svc, stats, 500);
     const coins = svc.info().coins;
     svc.apply({ op: 'buy', sku: 'stool' });
-    expect(svc.info().coins).toBe(coins - 10);
+    expect(svc.info().coins).toBe(coins - catalogItem('stool')!.price);
     expect(svc.office().inventory).toEqual({ stool: 1 });
     const area = svc.office().areas[0];
     const items = [...defaultItems('code', 1), { id: 'unova', sku: 'stool', x: 9, y: 9 }];
@@ -121,6 +121,8 @@ describe('OfficeService', () => {
     expect(() => svc.apply({ op: 'addArea', type: 'video' })).toThrow(/nível 5/);
     expect(() => svc.apply({ op: 'mode', mode: 'open' })).toThrow(/nível 4/);
     rich(svc, stats, xpForLevel(5) + 10);
+    // as salas ficaram caras: um bônus para pagar as três (o nível não muda)
+    svc.post('bonus', 3000);
     expect(svc.level()).toBe(5);
     svc.apply({ op: 'addArea', type: 'video' });
     svc.apply({ op: 'addArea', type: 'design' });
@@ -138,4 +140,18 @@ describe('OfficeService', () => {
     svc.apply({ op: 'rename', id: svc.office().areas[0].id, name: '  Fábrica   de código ' });
     expect(svc.office().areas[0].name).toBe('Fábrica de código');
   });
+
+  it('moradores: o servidor cria e remove; o arquivo inválido é descartado', () => {
+    const svc = new OfficeService({ dataDir: null });
+    svc.apply({ op: 'addResident', name: 'Zeca' });
+    svc.apply({ op: 'addResident' });
+    const list = svc.office().residents!;
+    expect(list.map((r) => r.name)[0]).toBe('Zeca');
+    expect(list).toHaveLength(2);
+    expect(() => svc.apply({ op: 'addResident', name: '\u0000' })).toThrow();
+    svc.apply({ op: 'removeResident', id: list[0].id });
+    expect(svc.office().residents!.map((r) => r.id)).toEqual([list[1].id]);
+    expect(parseOffice({ ...defaultOffice(), residents: [{ id: 'x', name: 'A', look: 'f', seed: 1, since: 1 }] }).residents).toBeUndefined();
+  });
+
 });

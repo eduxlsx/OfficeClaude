@@ -10,6 +10,7 @@ import {
   type CatalogCategory,
   type OfficeArea,
   type OfficeMode,
+  MAX_RESIDENTS,
 } from '../../../../shared/office';
 import { AREA_TYPE_LEVEL, AREA_TYPE_PRICE, EXPAND_LEVEL, EXPAND_PRICE, maxAreas, MODE_LEVEL } from '../../../../shared/progress';
 import { tr } from '../../../../shared/i18n';
@@ -289,6 +290,46 @@ export class OfficePanel implements UiComponent {
       h('p', { class: 'ui-office__note', text: tr('Cada conversa aberta no Claude vira um agente, mesmo parada. Limpe as ociosas: elas voltam quando trabalharem de novo.') }),
       h('div', { class: 'ui-office__clear' }, clear),
     );
+
+    // moradores: personagens sem sessão, só para a vida social
+    const residents = office.residents ?? [];
+    body.append(
+      h('h3', { class: 'ui-office__h', text: tr('Moradores ({0} de {1})', [residents.length, MAX_RESIDENTS]) }),
+      h('p', { class: 'ui-office__note', text: tr('Personagens que vivem no escritório mesmo sem sessões: jogam, conversam e tomam café com a equipe. Não trabalham, não rendem moedas e não aparecem para os colegas da rede.') }),
+    );
+    if (residents.length) {
+      body.append(
+        h(
+          'ul',
+          { class: 'ui-office__residents' },
+          ...residents.map((r) => {
+            const rm = h('button', {
+              class: 'ui-btn ui-btn--sm',
+              type: 'button',
+              text: tr('Remover'),
+              title: tr('{0} sai do escritório', [r.name]),
+              on: { click: () => void this.run({ op: 'removeResident', id: r.id }, tr('{0} saiu do escritório.', [r.name])) },
+            }) as HTMLButtonElement;
+            rm.disabled = this.busy;
+            return h('li', { class: 'ui-office__resident' }, h('span', { class: 'ui-office__item-name', text: r.name }), rm);
+          }),
+        ),
+      );
+    }
+    if (residents.length < MAX_RESIDENTS) {
+      const nameIn = h('input', { class: 'ui-input', attrs: { type: 'text', maxlength: '24', placeholder: tr('Nome (opcional)'), 'aria-label': tr('Nome do morador') } }) as HTMLInputElement;
+      const add = h('button', {
+        class: 'ui-btn ui-btn--sm',
+        type: 'button',
+        text: tr('Adicionar morador'),
+        on: { click: () => void this.run({ op: 'addResident', name: nameIn.value.trim() }, tr('Morador novo no escritório!')) },
+      }) as HTMLButtonElement;
+      add.disabled = this.busy;
+      nameIn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') add.click();
+      });
+      body.append(h('div', { class: 'ui-office__clear ui-office__resident-add' }, nameIn, add));
+    }
 
     // modo
     const modes = h('div', { class: 'ui-office__modes', role: 'radiogroup', attrs: { 'aria-label': tr('Como os agentes se dividem') } });

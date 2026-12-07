@@ -28,7 +28,7 @@ describe('contas', () => {
     expect(empty.coffee).toBe(0);
     expect(empty.energy).toBeLessThan(busy.energy);
     expect(big.energy).toBeGreaterThan(busy.energy);
-    expect(busy.coffee).toBe(3);
+    expect(busy.coffee).toBe(6);
   });
 
   it('a hora de contas fecha num lançamento; o tempo desligado não é cobrado; saldo negativo trava a loja', () => {
@@ -75,14 +75,14 @@ describe('contas', () => {
 });
 
 describe('humor', () => {
-  it('trabalho longo e espera derrubam, pausa levanta; o fator das moedas vai de 1 a 0,5', () => {
+  it('trabalho longo e espera derrubam, pausa levanta; o fator das moedas vai de 1 a 0,35', () => {
     const base = { workingMin: 0, broke: false, comfort: 0.3, traits: [] };
     expect(moodDelta({ ...base, status: 'working', workingMin: 90 })).toBeLessThan(moodDelta({ ...base, status: 'working' }));
     expect(moodDelta({ ...base, status: 'waiting' })).toBeLessThan(0);
     expect(moodDelta({ ...base, status: 'idle' })).toBeGreaterThan(0);
     expect(moodDelta({ ...base, status: 'idle', broke: true, traits: ['cafeina'] })).toBeLessThan(moodDelta({ ...base, status: 'idle' }));
     expect(moodFactor(90)).toBe(1);
-    expect(moodFactor(0)).toBe(0.5);
+    expect(moodFactor(0)).toBe(0.35);
     expect(moodLevel(20)).toBe('stressed');
   });
 
@@ -122,7 +122,7 @@ describe('e-mail de conclusão', () => {
 describe('empréstimo (contas)', () => {
   it('juros de 15% a 40% e acréscimo por parcela; parcelas somam o total', () => {
     expect(loanTotal(100, 15, 1)).toBe(115);
-    expect(loanTotal(100, 15, 3)).toBe(121);
+    expect(loanTotal(100, 15, 3)).toBe(125);
     const total = loanTotal(250, 40, 4);
     let sum = 0;
     for (let n = 1; n <= 4; n++) sum += installmentValue(total, 4, n);

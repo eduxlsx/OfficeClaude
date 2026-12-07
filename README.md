@@ -877,8 +877,9 @@ No painel **Escritório** (só pela página do próprio computador):
   comprado devolve ao inventário.
 
 **Nível e moedas vêm só do trabalho real** dos agentes, lidos das estatísticas que o OfficeClaude já grava (as mesmas
-do Meu dia): tarefa concluída 10 XP e 10 moedas, pedido 4 XP e 3 moedas, subagente 8 XP e 6 moedas, cada 10 chamadas
-de ferramenta 1 e 1, primeiro uso do dia 20 XP e 15 moedas, e um bônus por dia seguido (até 7). Cada dia conta uma vez
+do Meu dia): tarefa concluída 10 XP e 6 moedas, pedido 4 XP e 2 moedas, subagente 8 XP e 4 moedas, cada 10 chamadas
+de ferramenta 1 e 1, primeiro uso do dia 20 XP e 10 moedas, e um bônus por dia seguido (até 7). As moedas são
+contadas: salas novas custam de 250 (geral) a 800 (vídeo), a sala dupla 1.000, e os móveis não são baratos. Cada dia conta uma vez
 só, e na primeira vez o OfficeClaude credita os dias que já tem guardados. Agentes do modo demonstração não contam.
 
 | Nível | Libera |
@@ -938,18 +939,22 @@ A aba **Banco** do painel **Escritório** mostra para onde vão as moedas.
   produzindo, a energia continua (com as luzes baixas): é prejuízo. Enquanto o OfficeClaude está desligado, nada é
   cobrado.
 - **Saldo negativo:** as contas são cobradas mesmo sem saldo. No vermelho, a loja trava; para sair, **venda** móveis
-  guardados no inventário (aba Loja, metade do preço) ou peça um empréstimo.
+  guardados no inventário (aba Loja, 35% do preço) ou peça um empréstimo.
 - **Empréstimos** (pela rede online): escolha um colega conectado, o valor e em quantas parcelas quer pagar (até 6; cada
-  parcela extra acrescenta 3%). Quem empresta escolhe os juros, de 15% a 40%, e aceita ou recusa; as moedas ficam
+  parcela extra acrescenta 5%). Quem empresta escolhe os juros, de 15% a 40%, e aceita ou recusa; as moedas ficam
   guardadas até você confirmar. As parcelas são cobradas a cada 24 h, mesmo que o saldo fique negativo. Sem resposta em
   48 h, o pedido expira e as moedas guardadas voltam.
 - **Humor:** cada personagem tem um humor de 0 a 100, que aparece na gaveta dele. Trabalho longo sem pausa, espera de
   permissão e falta de café (saldo negativo) derrubam o humor; pausas, tarefas concluídas, comemorações e um escritório
   confortável (móveis e plantas) levantam. A personalidade conta: quem é calmo aguenta mais, quem é viciado em café
-  sofre mais sem ele. Com a equipe de mau humor, as tarefas rendem menos moedas (até a metade), e os estressados
+  sofre mais sem ele. Com a equipe de mau humor, as tarefas rendem menos moedas (só 35% no pior humor), e os estressados
   reclamam em voz alta.
 
-Tudo fica em `~/.officeclaude/progress.json`, `mood.json` e `loans.json`. Nos empréstimos, a rede leva só o id de cada
+- **Moradores:** na aba Salas, **Adicionar morador** põe no escritório até 8 personagens que vivem lá mesmo sem
+  sessões, só para a vida social (com nome escolhido ou sorteado). Eles jogam, conversam e tomam café com a equipe, mas
+  não trabalham, não rendem moedas, não pagam contas, não aparecem na lista lateral e não vão para o resumo da rede.
+
+Tudo fica em `~/.officeclaude/progress.json`, `mood.json` e `loans.json` (os moradores, em `office.json`). Nos empréstimos, a rede leva só o id de cada
 lado, os valores e as parcelas, em mensagens diretas assinadas; nada disso entra no resumo.
 
 ### Meu dia

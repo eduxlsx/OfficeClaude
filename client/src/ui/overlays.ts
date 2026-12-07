@@ -67,7 +67,8 @@ export function officeIsEmpty(ctx: UiContext): boolean {
   const snap = store.snapshot;
   const connected = store.connection === 'open' || store.connection === 'mock';
   // No timelapse, um momento sem ninguém não é "abra o Claude Code (ou o Codex)".
-  return connected && !store.replaying && !!snap && snap.agents.length === 0 && snap.rooms.length === 0;
+  // com moradores (vida social sem sessões), o escritório não está vazio
+  return connected && !store.replaying && !!snap && snap.agents.length === 0 && snap.rooms.length === 0 && !snap.meta.office?.residents?.length;
 }
 
 export class EmptyState implements UiComponent {
